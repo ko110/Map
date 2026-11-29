@@ -121,9 +121,7 @@ body.nav #poiCard{bottom:calc(var(--navbar,96px) + 12px)}
 
 /* ===== 右側のボタン ===== */
 .fab{position:fixed;z-index:15;right:12px;width:54px;height:54px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center;color:var(--ink)}
-#modeBtn{bottom:calc(var(--bot) + 90px)}
-#tiltBtn{right:76px;bottom:calc(var(--bot) + 90px);font-weight:900;font-size:16px;color:var(--sub)}
-#tiltBtn.on{color:#fff;background:var(--blue)}
+#setBtn{bottom:calc(var(--bot) + 90px)}
 #zoomBox{position:fixed;z-index:15;right:12px;bottom:calc(var(--bot) + 156px);display:flex;flex-direction:column;background:var(--card);border-radius:27px;box-shadow:var(--shadow)}
 #zoomBox button:first-of-type{border-radius:27px 27px 0 0}#zoomBox button:last-of-type{border-radius:0 0 27px 27px}
 #zoomBox .maplibregl-ctrl-scale{position:absolute;right:0;bottom:calc(100% + 8px);margin:0;box-shadow:var(--shadow)}
@@ -136,11 +134,9 @@ body.nav .maplibregl-ctrl-bottom-left{bottom:calc(var(--navbar,96px) + 124px)}
 body.sheeton #zoomBox{bottom:calc(var(--sheet,220px) + 142px)}
 body.nav #zoomBox{bottom:calc(var(--navbar,96px) + 142px)}
 #locBtn{bottom:calc(var(--bot) + 24px);color:var(--acc)}
-body.sheeton #modeBtn{bottom:calc(var(--sheet,220px) + 76px)}
-body.sheeton #tiltBtn{bottom:calc(var(--sheet,220px) + 76px)}
+body.sheeton #setBtn{bottom:calc(var(--sheet,220px) + 76px)}
 body.sheeton #locBtn{bottom:calc(var(--sheet,220px) + 12px)}
-body.nav #modeBtn{bottom:calc(var(--navbar,96px) + 76px)}
-body.nav #tiltBtn{bottom:calc(var(--navbar,96px) + 76px)}
+body.nav #setBtn{bottom:calc(var(--navbar,96px) + 76px)}
 body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 #recenter{position:fixed;z-index:16;left:12px;bottom:calc(var(--navbar,96px) + 14px);height:50px;padding:0 22px;border-radius:25px;background:var(--blue);color:#fff;font-weight:800;font-size:16px;box-shadow:var(--shadow);display:flex;align-items:center;gap:8px}
 
@@ -235,6 +231,40 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 #spdPanel{position:fixed;z-index:30;right:12px;bottom:calc(var(--navbar,96px) + 12px);width:260px;background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:10px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 #spdPanel button{height:46px;border-radius:12px;background:var(--card2);color:var(--ink);font-weight:900;font-size:16px}
 #spdPanel button.on{background:var(--blue);color:#fff}
+#setPanel{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.35);display:grid;place-items:center;padding:16px}
+#setPanel .setc{width:min(380px,100%);max-height:calc(100dvh - 32px);overflow:auto;background:var(--card);color:var(--ink);border-radius:20px;box-shadow:var(--shadow);padding:14px 16px 16px}
+.seth{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.seth b{font-size:19px}
+.seth button{width:36px;height:36px;border-radius:50%;background:var(--card2);color:var(--ink);font-weight:900}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.srow span{font-weight:800;font-size:15px}
+.srow small,.snote{display:block;font-size:11px;color:var(--sub);font-weight:500;margin-top:2px}
+.sh{font-weight:800;font-size:15px;margin:12px 0 8px}
+.sw{position:relative;flex:none;width:52px;height:30px}
+.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw i{position:absolute;inset:0;border-radius:15px;background:var(--line);transition:.2s}
+.sw i::after{content:'';position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:.2s}
+.sw input:checked+i{background:var(--blue)}
+.sw input:checked+i::after{left:25px}
+.seg{display:flex;gap:4px;background:var(--card2);border-radius:12px;padding:3px}
+.seg button{min-width:54px;height:34px;border-radius:9px;color:var(--ink);font-weight:800;font-size:14px;flex:1}
+.seg button.on{background:var(--blue);color:#fff}
+.seg.wide{width:100%}
+.icons{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.icons button{height:64px;border-radius:12px;background:var(--card2);display:grid;place-items:center;font-size:10px;color:var(--sub);font-weight:700;padding:4px 0}
+.icons button.on{outline:3px solid var(--blue)}
+.icons svg{width:34px;height:34px}
+.colors{display:flex;flex-wrap:wrap;gap:10px}
+.colors button{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.colors button.on{box-shadow:0 0 0 3px var(--blue)}
+#gZero{width:100%;height:40px;margin-top:8px;font-size:13px}
+#gBox{position:fixed;z-index:15;right:154px;bottom:calc(var(--navbar,96px) + 3px);width:78px;height:78px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center}
+#gBox svg{position:absolute;inset:6px;width:66px;height:66px}
+#gBox .g0{fill:none;stroke:var(--line);stroke-width:2.5}
+#gBox .g1{fill:none;stroke:var(--line);stroke-width:1;opacity:.8}
+#gDot{fill:#ef4444;stroke:#fff;stroke-width:2}
+#gBox b{position:absolute;bottom:4px;font-size:11px;font-weight:900;color:var(--ink);background:var(--card);border-radius:6px;padding:0 4px;font-variant-numeric:tabular-nums}
+.camPin{width:24px;height:24px;border-radius:6px;background:#111;color:#fff;display:grid;place-items:center;font-size:13px;border:2px solid #facc15;box-shadow:0 2px 5px rgba(0,0,0,.4)}
 #volPanel{position:fixed;z-index:30;right:12px;bottom:calc(var(--navbar,96px) + 12px);width:260px;background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:12px;color:var(--ink)}
 #volPanel .vrow{display:flex;gap:6px;margin-bottom:10px}
 #volPanel .vrow button{flex:1;height:44px;border-radius:12px;background:var(--card2);color:var(--ink);font-weight:800;font-size:15px}
@@ -299,7 +329,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   .sheet{bottom:8px;border-radius:18px;max-height:calc(100dvh - 16px);overflow:auto}
   #bDist{font-size:40px}
   #bIcon{width:56px;height:56px}
-  #modeBtn,body.nav #modeBtn,body.sheeton #modeBtn,#tiltBtn,body.nav #tiltBtn,body.sheeton #tiltBtn{bottom:76px}
+  #setBtn,body.nav #setBtn,body.sheeton #setBtn{bottom:76px}
   #locBtn,body.nav #locBtn,body.sheeton #locBtn{bottom:12px}
   #zoomBox,body.nav #zoomBox,body.sheeton #zoomBox{bottom:140px}
   #recenter{left:auto;right:156px;transform:none;bottom:12px}
@@ -307,6 +337,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   #volPanel{bottom:12px;left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);right:auto}
   body.nav .maplibregl-ctrl-bottom-left{bottom:calc(var(--navbar,80px) + 16px);left:calc(env(safe-area-inset-left) + min(340px,40vw) + 100px)}
   #spBox{bottom:3px}
+  #gBox{bottom:0}
   body.nav #poiBar{left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);bottom:12px;flex-direction:row}
   body.nav #poiCard{left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);right:auto;width:min(380px,40vw);bottom:70px}
   #poiBar{left:calc(env(safe-area-inset-left) + min(400px,46vw) + 18px);top:calc(var(--top) + 12px)}
@@ -405,6 +436,21 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="pch"><i id="pcIc"></i><div class="pct"><b id="pcName"></b><small id="pcSub"></small></div><button id="pcClose" aria-label="閉じる">✕</button></div>
   <div class="acts"><button class="btn sec" id="pcVia">経由地に追加</button><button class="btn pri" id="pcDest">目的地に設定</button></div>
 </div>
+<div id="setPanel" class="hide"><div class="setc">
+  <div class="seth"><b>設定</b><button id="setClose" aria-label="閉じる">✕</button></div>
+  <div class="srow"><span>3D傾き<small>ON：普段は浅く、分岐の図のときだけ深く</small></span><label class="sw"><input type="checkbox" id="sTilt"><i></i></label></div>
+  <div class="srow"><span>画面</span><div class="seg" id="sMode"><button data-v="day">昼</button><button data-v="night">夜</button></div></div>
+  <div class="sh">車のアイコン</div>
+  <div class="icons" id="sIcon"></div>
+  <div class="sh">アイコンの色</div>
+  <div class="colors" id="sColor"></div>
+  <div class="sh">Gインジケーター</div>
+  <div class="seg wide" id="sG"><button data-v="off">OFF</button><button data-v="sensor">センサー</button><button data-v="gps">GPS</button></div>
+  <small class="snote" id="sGnote"></small>
+  <button class="btn sec zero hide" id="gZero">ゼロ合わせ（停車中にホルダーに固定して押す）</button>
+  <div class="srow"><span>オービス検知（固定式）<small>地図データに登録がある所だけ・参考程度</small></span><label class="sw"><input type="checkbox" id="sOrbis"><i></i></label></div>
+</div></div>
+<div id="gBox" class="hide"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" class="g0"/><circle cx="50" cy="50" r="30.7" class="g1"/><circle cx="50" cy="50" r="15.3" class="g1"/><path d="M50 4v92M4 50h92" class="g1"/><circle id="gDot" cx="50" cy="50" r="7"/></svg><b id="gVal">0.00</b></div>
 <div id="spdPanel" class="hide"></div>
 <div id="volPanel" class="hide">
   <div class="vrow"><button data-mode="voice">音声</button><button data-mode="chime">チャイム</button><button data-mode="off">オフ</button></div>
@@ -425,8 +471,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <button id="zIn" aria-label="拡大"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
   <button id="zOut" aria-label="縮小"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
 </div>
-<button class="fab" id="modeBtn" aria-label="昼・夜の切り替え"></button>
-<button class="fab" id="tiltBtn" aria-label="3D傾き">3D</button>
+<button class="fab" id="setBtn" aria-label="設定"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 <button class="fab" id="locBtn" aria-label="現在地">
   <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 19-7-4-7 4z"/></svg>
 </button>
@@ -445,8 +490,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 35;
-const APP_NEWS = ['横向きで分岐の図を出している間は、緑の帯を小さくして図を大きく', 'GPS が途切れたときの推測を最大30分に'];
+const APP_VER = 36;
+const APP_NEWS = ['設定ボタン（歯車）を追加：3D傾き・昼夜・車のアイコン・アイコンの色・Gインジケーター・オービス検知', 'Gインジケーター：センサー方式と GPS 方式を切り替え', 'オービス検知：ルート沿いの固定式を地図・一覧に表示して手前で音声'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -563,15 +608,17 @@ map.on('style.load', customize);
 // 昼・夜の切り替え（ワンタップ）
 const SUN = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>';
 const MOON = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>';
-function renderMode() { $('modeBtn').innerHTML = dark ? SUN : MOON; }
-renderMode();
-$('modeBtn').onclick = () => {
-  dark = !dark; store.set('dark', dark);
+function renderMode() { document.querySelectorAll('#sMode button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'night') === dark)); }
+function setDark(v) {
+  if (v === dark) return;
+  dark = v; store.set('dark', dark);
   document.body.classList.toggle('day', !dark);
   renderMode();
   map.setStyle(STYLE_URL(dark));   // 読み込み後に customize が走り、ルートも描き直す
   toast(dark ? '夜モード' : '昼モード', 1200);
-};
+}
+renderMode();
+document.querySelectorAll('#sMode button').forEach(b => b.onclick = () => setDark(b.dataset.v === 'night'));
 
 // ===== ルートの線 =====
 function addRouteLayers() {
@@ -602,7 +649,30 @@ const lineGeo = c => ({type: 'FeatureCollection', features: c.length > 1 ? [{typ
 let me = null, heading = 0, speed = 0, follow = true, navigating = false, watchId = null, lastFix = null, goodSpeed = 0, dr = null, curAlong = 0, lastPos = null;
 const meEl = document.createElement('div');
 meEl.className = 'me';
-meEl.innerHTML = '<svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="rgba(59,130,246,.25)"/><path d="M20 5l11 27-11-6-11 6z" fill="#3b82f6" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>';
+// 車のアイコン（上から見た形・上が進む向き）。オリジナルの簡単な絵
+const CAR_COLORS = {'#3b82f6': '青', '#ef4444': '赤', '#f8fafc': '白', '#111827': '黒', '#94a3b8': 'シルバー', '#10b981': '緑', '#facc15': '黄', '#f97316': 'オレンジ'};
+function carSVG(kind, c, size = 40) {
+  const dark = '#1e293b', glass = 'rgba(15,23,42,.75)', st = c === '#f8fafc' ? '#334155' : '#fff';
+  const halo = `<circle cx="20" cy="20" r="19" fill="${c}" opacity=".18"/>`;
+  const body = {
+    arrow: `<path d="M20 5l11 27-11-6-11 6z" fill="${c}" stroke="${st}" stroke-width="2.5" stroke-linejoin="round"/>`,
+    sedan: `<rect x="12.5" y="4" width="15" height="32" rx="7" fill="${c}" stroke="${st}" stroke-width="1.6"/><path d="M14.5 13.5q5.5-3 11 0l-1.2 4h-8.6z" fill="${glass}"/><rect x="15.6" y="18.3" width="8.8" height="7.5" rx="1.5" fill="${c}" stroke="${glass}" stroke-width=".8"/><path d="M15.2 26.8h9.6l-.9 3.2q-3.9 1.3-7.8 0z" fill="${glass}"/>`,
+    suv: `<rect x="11.5" y="4" width="17" height="32" rx="4.5" fill="${c}" stroke="${st}" stroke-width="1.6"/><path d="M13.3 11.5h13.4l-1.2 4.2h-11z" fill="${glass}"/><rect x="14.5" y="16.5" width="11" height="12" rx="1.2" fill="${c}" stroke="${glass}" stroke-width=".8"/><path d="M14.5 17v11M25.5 17v11" stroke="${dark}" stroke-width="1.2"/><path d="M14 29.5h12l-.6 3h-10.8z" fill="${glass}"/>`,
+    kei: `<rect x="12.5" y="7" width="15" height="26" rx="3.5" fill="${c}" stroke="${st}" stroke-width="1.6"/><path d="M14 10.5h12l-.8 5h-10.4z" fill="${glass}"/><rect x="15" y="16.3" width="10" height="11" rx="1.2" fill="${c}" stroke="${glass}" stroke-width=".8"/><path d="M14.6 28.3h10.8l-.5 2.6h-9.8z" fill="${glass}"/>`,
+    truck: `<rect x="12" y="3.5" width="16" height="11" rx="3" fill="${c}" stroke="${st}" stroke-width="1.6"/><path d="M13.8 6.5h12.4l-1 4h-10.4z" fill="${glass}"/><rect x="11.5" y="15.5" width="17" height="21" rx="1.5" fill="${c}" stroke="${st}" stroke-width="1.6"/><path d="M14 18.5h12M14 22.5h12M14 26.5h12M14 30.5h12" stroke="${dark}" stroke-width=".9" opacity=".55"/>`,
+  }[kind] || '';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 40 40">${halo}${body}</svg>`;
+}
+const CAR_KINDS = {arrow: '矢印', sedan: 'セダン', suv: 'SUV', kei: '軽', truck: 'トラック'};
+let carKind = store.get('carKind', 'arrow'), carColor = store.get('carColor', '#3b82f6');
+function renderCar() {
+  meEl.innerHTML = carSVG(carKind, carColor, carKind === 'arrow' ? 40 : 46);
+  $('sIcon').innerHTML = Object.entries(CAR_KINDS).map(([k, n]) => `<button data-v="${k}" class="${k === carKind ? 'on' : ''}">${carSVG(k, carColor, 34)}${n}</button>`).join('');
+  $('sColor').innerHTML = Object.entries(CAR_COLORS).map(([c, n]) => `<button data-v="${c}" aria-label="${n}" class="${c === carColor ? 'on' : ''}" style="background:${c}"></button>`).join('');
+}
+renderCar();
+$('sIcon').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; carKind = b.dataset.v; store.set('carKind', carKind); renderCar(); };
+$('sColor').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; carColor = b.dataset.v; store.set('carColor', carColor); renderCar(); };
 const meMarker = new maplibregl.Marker({element: meEl, rotationAlignment: 'map', pitchAlignment: 'map'});
 let meOnMap = false;
 const SLOW = 1.4;   // 秒速1.4m ＝ 時速5km。これより遅い（停車中など）ときは、GPSのブレで向きを変えない
@@ -627,6 +697,7 @@ function setMe(p, hd, spd) {
     else if (prev && hav(prev, me) > 3) heading = bearingOf(prev, me);
   }
   meMarker.setLngLat(shown).setRotation(heading);
+  if (navigating) gFromGps();
   $('spNow').textContent = Math.round(speed * 3.6 * (simTimer ? simMul : 1));   // 時速（試すときは倍速ぶんも）
   if (!meOnMap) { meMarker.addTo(map); meOnMap = true; if (!navigating) map.jumpTo({center: me, zoom: 15}); }
   if (navigating) onMove();
@@ -1194,6 +1265,7 @@ function selectRoute(i, fit) {
     map.getSource('alts').setData({type: 'FeatureCollection', features: navigating ? [] : routes.map((r, k) => k === i ? null :
       {type: 'Feature', properties: {k}, geometry: {type: 'LineString', coordinates: r.coords}}).filter(Boolean)});
   }
+  renderCams();
   if (!route.interDone) { route.interDone = true; { const r = route; r.mainReady = new Promise(res => r._mainRes = res); } enrichSapa(route); enrichHighway(route); enrichJunctions(route).then(() => enrichLanes(route)); }
   if (navigating) return;
   if (fit) {
@@ -1223,7 +1295,7 @@ function renderSteps() {
     const title = m.icon === 'via' ? '経由地：' + (m.name[0] || '') : m.icon === 'start' ? (origin ? origin.name : '現在地') + 'から出発' : m.icon === 'arrive' ? m.action.replace('目的地', '目的地に到着') : m.action;
     const sub = [m.icon === 'via' ? '' : spot, tw, m.icon !== 'arrive' && m.road ? m.road + (m.icon === 'start' ? ' を進む' : 'へ') : '', m.icon === 'arrive' && dest ? dest.name : ''].filter(Boolean).join('　');
     rows.push(`<li><span class="ic">${ICON[m.icon] || ICON.straight}</span><span class="tx">${esc(title)}${sub ? `<em>${esc(sub)}</em>` : ''}</span><span class="ds">${len ? fmtDist(len) : ''}</span></li>`);
-    [...(route.sapa || []), ...(route.tolls || []).map(x => ({...x, kind: '¥'}))].filter(x => x.at > m.at && (!next || x.at <= next.at)).sort((a, b) => a.at - b.at).forEach(x =>     // 高速の SA・PA・料金所も間に
+    [...(route.sapa || []), ...(route.tolls || []).map(x => ({...x, kind: '¥'})), ...(orbisOn ? route.cams || [] : []).map(x => ({...x, kind: '📷', name: 'オービス'}))].filter(x => x.at > m.at && (!next || x.at <= next.at)).sort((a, b) => a.at - b.at).forEach(x =>     // 高速の SA・PA・料金所も間に
       rows.push(`<li class="sa"><span class="ic">${x.kind}</span><span class="tx">${esc(x.name)}<em>出発から ${fmtDist(x.at)}</em></span><span class="ds"></span></li>`));
   });
   $('rtSteps').innerHTML = rows.join('');
@@ -1256,7 +1328,7 @@ renderOpt();
   if (dest) planRoute(dest);
 });
 $('rtClose').onclick = () => {
-  openSheet(null); route = null; dest = null; routes = []; setOrigin(null); waitJoin = false; vias = []; renderVias(); clearPoi();
+  openSheet(null); route = null; dest = null; routes = []; setOrigin(null); waitJoin = false; vias = []; renderVias(); clearPoi(); camPins.forEach(m => m.remove()); camPins = [];
   if (destPin) { destPin.remove(); destPin = null; }
   if (map.getSource('route')) { map.getSource('route').setData(lineGeo([])); map.getSource('ahead').setData(lineGeo([])); map.getSource('alts').setData(lineGeo([])); }
 };
@@ -1292,7 +1364,8 @@ async function enrichSapa(rt, tryNo = 0) {
     if (rt.cum[i] - startD > 12000 || i === rt.coords.length - 1) { boxes.push(b); b = null; }
   }
   const pad = 0.004;   // 約400m 広げる
-  const parts = boxes.map(x => `nwr["highway"~"^(services|rest_area)$"](${(x[0] - pad).toFixed(4)},${(x[1] - pad).toFixed(4)},${(x[2] + pad).toFixed(4)},${(x[3] + pad).toFixed(4)});`);
+  const parts = boxes.map(x => { const bb = `(${(x[0] - pad).toFixed(4)},${(x[1] - pad).toFixed(4)},${(x[2] + pad).toFixed(4)},${(x[3] + pad).toFixed(4)})`;
+    return `nwr["highway"~"^(services|rest_area)$"]${bb};node["highway"="speed_camera"]${bb};`; });
   if (!tryNo) logLine(`SA・PA検索：開始（${boxes.length}範囲）`);
   const els = new Map();
   try {
@@ -1334,6 +1407,16 @@ async function enrichSapa(rt, tryNo = 0) {
       if (listOn && navigating) renderList(curAlong);
     }
   };
+  // オービス：ルートから 40m 以内のもの（向きの情報は無いことが多いので、反対車線用も含む）
+  const cams = [];
+  for (const el of els.values()) {
+    if ((el.tags || {}).highway !== 'speed_camera' || el.lat == null) continue;
+    const s2 = snapOn(rt, [el.lon, el.lat]);
+    if (s2.dist <= 40 && !cams.some(c => Math.abs(c.at - s2.along) < 150)) cams.push({at: s2.along, p: [el.lon, el.lat]});
+  }
+  rt.cams = cams.sort((a, b) => a.at - b.at);
+  logLine(`オービス：ルート沿い ${rt.cams.length}か所`);
+  if (route === rt) renderCams();
   const ML0 = rt.mainline && rt.mainline.length ? rt.mainline : null;
   build(ML0);
   if (!ML0 && rt.mainReady) {
@@ -1536,7 +1619,7 @@ const CLIPS = {
   arrive: '目的地に到着しました', start: '案内を開始します', reroute: 'ルートを再検索します', sa: 'この先、休憩施設があります',
   keep: 'しばらく道なりです', then: 'その先、', dest_right: '目的地は右側です', dest_left: '目的地は左側です', jct: 'ジャンクションです',
   gps_weak: 'GPSの電波が弱くなっています', rest: '1時間走行しました。休憩しませんか', onroute: 'ルートに戻りました', toll: 'まもなく料金所です',
-  via: '経由地です', lane_rightonly: '右折専用レーンがあります', lane_leftonly: '左折専用レーンがあります', lane_right: '右側の車線をお進みください', lane_left: '左側の車線をお進みください',
+  via: '経由地です', orbis: 'この先、速度取締機があります', lane_rightonly: '右折専用レーンがあります', lane_leftonly: '左折専用レーンがあります', lane_right: '右側の車線をお進みください', lane_left: '左側の車線をお進みください',
 };
 const SOUND_DIR = 'sounds/';
 let sound = store.get('sound', 'voice'), spoken = {}, wakeLock = null, actx = null;
@@ -1855,7 +1938,7 @@ function startNav(sim) {
   navigating = true; spoken = {}; offCount = 0; zoomAdj = 0; lastMan = null; restT0 = Date.now();
   document.body.classList.add('nav');
   openSheet(null);
-  $('search').classList.add('hide'); $('navTop').classList.remove('hide'); $('navbar').classList.remove('hide'); $('spBox').classList.remove('hide');
+  $('search').classList.add('hide'); $('navTop').classList.remove('hide'); $('navbar').classList.remove('hide'); $('spBox').classList.remove('hide'); gPrev = null; renderG(); if (gMode === 'sensor') motionStart();   // センサーの許可は、タップしたときにしか聞けない
   if (routes.length > 1) { routes = [route]; if (map.getSource('alts')) map.getSource('alts').setData(lineGeo([])); }
   samples = []; setList(false); hideJunc();
   requestAnimationFrame(() => document.documentElement.style.setProperty('--navbar', $('navbar').offsetHeight + 'px'));
@@ -1879,7 +1962,7 @@ function stopNav() {
   navigating = false;
   clearInterval(simTimer); simTimer = null; dr = null; $('drBadge').classList.add('hide');
   document.body.classList.remove('nav');
-  $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide'); hideJunc(); setList(false); $('recenter').classList.add('hide'); $('speedBtn').classList.add('hide'); $('spBox').classList.add('hide'); volPanel(false); spdPanel(false); turnZoom = 0;
+  $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide'); hideJunc(); setList(false); $('recenter').classList.add('hide'); $('speedBtn').classList.add('hide'); $('spBox').classList.add('hide'); $('gBox').classList.add('hide'); volPanel(false); spdPanel(false); turnZoom = 0;
   keepAwake(false);
   map.easeTo({pitch: 0, bearing: 0, duration: 600});
 }
@@ -1936,10 +2019,10 @@ $('zOut').onclick = () => { if (navigating && follow) { zoomAdj = Math.max(zoomA
 // 3D傾き：ON なら普段は浅く（28度）、分岐の図を出しているときだけ深く（48度）。OFF なら真上から
 let tilt3d = store.get('tilt', true);
 const pitchNow = () => !tilt3d ? 0 : juncFor !== null ? 48 : 28;
-function renderTilt() { $('tiltBtn').classList.toggle('on', tilt3d); }
+function renderTilt() { $('sTilt').checked = tilt3d; }
 renderTilt();
-$('tiltBtn').onclick = () => {
-  tilt3d = !tilt3d; store.set('tilt', tilt3d); renderTilt();
+$('sTilt').onchange = () => {
+  tilt3d = $('sTilt').checked; store.set('tilt', tilt3d);
   toast(tilt3d ? '3D傾き：ON' : '3D傾き：OFF（真上から）', 1200);
   if (navigating && follow) camera(true); else map.easeTo({pitch: tilt3d ? 28 : 0, duration: 500});
 };
@@ -2063,6 +2146,10 @@ function onMove() {
     lastMan = m;
   }
   // 料金所：500m 手前
+  if (orbisOn) {   // 一般道 500m・高速 1km 手前で1回
+    const cm = (route.cams || []).find(x => x.at > s.along + 20 && x.at - s.along <= (onHwNow ? 1000 : 500));
+    if (cm && !spoken['cam' + cm.at]) { spoken['cam' + cm.at] = 1; announce(null, ['orbis'], false, 'この先、速度取締機があります'); }
+  }
   const tb = (route.tolls || []).find(x => x.at > s.along + 30 && x.at - s.along <= 500);
   if (tb && !spoken['toll' + tb.at]) { spoken['toll' + tb.at] = 1; announce(null, ['toll'], false, 'まもなく料金所です', [], true); }
   // 1時間ごとに休憩のお知らせ（試すときは使わない）
@@ -2082,12 +2169,114 @@ function setList(on) {
   if (on) { $('bList').style.height = b.offsetHeight + 'px'; $('bList').scrollTop = 0; if (route && me) renderList(snap(me).along); }
 }
 let listPref = !!store.get('listPref', false);   // 一覧で見るか（タップで切り替え・覚えておく）
+$('setBtn').onclick = () => { volPanel(false); spdPanel(false); renderMode(); renderTilt(); renderG(); $('setPanel').classList.remove('hide'); };
+$('setClose').onclick = () => $('setPanel').classList.add('hide');
+$('setPanel').onclick = e => { if (e.target === $('setPanel')) $('setPanel').classList.add('hide'); };
+
+// ===== Gインジケーター（センサー：iPhone の加速度センサー ／ GPS：速さと向きの変化から計算）=====
+let gMode = store.get('gMode', 'off'), gCal = store.get('gCal', null), gNow = [0, 0], gLastDraw = 0, gPrev = null, motionOn = false;
+function renderG() {
+  document.querySelectorAll('#sG button').forEach(b => b.classList.toggle('on', b.dataset.v === gMode));
+  $('gZero').classList.toggle('hide', gMode !== 'sensor');
+  $('sGnote').textContent = gMode === 'sensor' ? 'iPhone の傾きセンサーで測ります。ホルダーに固定して、停車中に「ゼロ合わせ」を押してください'
+    : gMode === 'gps' ? 'GPS の速さと向きの変化から計算します（1秒ごとの大まかな値）' : '';
+  $('gBox').classList.toggle('hide', gMode === 'off' || !navigating);
+}
+function drawG(gl, gt) {   // gl：前後（加速がプラス）、gt：左右（右へ曲がる力がプラス）
+  gNow = [gNow[0] * .7 + gl * .3, gNow[1] * .7 + gt * .3];
+  const t = performance.now(); if (t - gLastDraw < 90) return; gLastDraw = t;
+  const R = 46 / 0.6;                    // 外の円 ＝ 0.6G
+  // 体が感じる向き（加速すると後ろ＝下へ、右に曲がると左へ）に点を動かす
+  let x = -gNow[1] * R, y = gNow[0] * R; const r = Math.hypot(x, y); if (r > 46) { x *= 46 / r; y *= 46 / r; }
+  $('gDot').setAttribute('cx', (50 + x).toFixed(1)); $('gDot').setAttribute('cy', (50 + y).toFixed(1));
+  $('gVal').textContent = Math.hypot(gNow[0], gNow[1]).toFixed(2) + 'G';
+}
+// GPS 方式：位置が来るたびに
+function gFromGps() {
+  if (gMode !== 'gps') return;
+  const t = Date.now();
+  if (gPrev) {
+    const dt = (t - gPrev.t) / 1000;
+    if (dt > .3 && dt < 5) {
+      const dh = ((heading - gPrev.h) % 360 + 540) % 360 - 180;
+      drawG((speed - gPrev.v) / dt / 9.81, speed * (dh * Math.PI / 180) / dt / 9.81);
+    }
+  }
+  gPrev = {t, v: speed, h: heading};
+}
+// センサー方式
+const v3 = {dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k],
+  norm: a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]};
+let calSamples = null, gravLP = null;
+function gBasis(g) {   // 重力の向きから、車の前・右の向き（iPhone の座標で）を決める
+  const up = v3.norm(v3.mul(g, -1));
+  let f = [0, 0, -1];                                 // 画面を運転席に向けて立てたとき：iPhone の背中側が前
+  if (Math.abs(v3.dot(f, up)) > .85) f = [0, 1, 0];   // 寝かせて置いたとき：iPhone の上側が前
+  f = v3.norm(v3.sub(f, v3.mul(up, v3.dot(f, up))));
+  return {f, r: v3.cross(f, up)};
+}
+function onMotion(e) {
+  const ag = e.accelerationIncludingGravity; if (!ag || ag.x == null) return;
+  const AG = [ag.x, ag.y, ag.z];
+  gravLP = gravLP ? gravLP.map((v, i) => v * .95 + AG[i] * .05) : AG;
+  const lin = e.acceleration && e.acceleration.x != null ? [e.acceleration.x, e.acceleration.y, e.acceleration.z] : v3.sub(AG, gravLP);
+  if (calSamples) { calSamples.push({ag: AG, lin}); return; }
+  if (!gCal) { gCal = {g: AG, bias: [0, 0, 0]}; }
+  const B = gBasis(gCal.g), a = v3.sub(lin, gCal.bias);
+  drawG(v3.dot(a, B.f) / 9.81, v3.dot(a, B.r) / 9.81);
+}
+async function motionStart() {
+  if (motionOn) return true;
+  try {
+    if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) {
+      const r = await DeviceMotionEvent.requestPermission();
+      if (r !== 'granted') { toast('「動きと方向」へのアクセスが許可されませんでした', 3500); return false; }
+    }
+  } catch (e) { toast('センサーを使えませんでした', 3000); return false; }
+  window.addEventListener('devicemotion', onMotion); motionOn = true; return true;
+}
+function motionStop() { if (motionOn) { window.removeEventListener('devicemotion', onMotion); motionOn = false; } }
+async function setG(v) {
+  if (v === 'sensor' && !(await motionStart())) v = 'off';
+  if (v !== 'sensor') motionStop();
+  gMode = v; store.set('gMode', gMode); gPrev = null; gNow = [0, 0]; drawG(0, 0); renderG();
+}
+document.querySelectorAll('#sG button').forEach(b => b.onclick = () => setG(b.dataset.v));
+$('gZero').onclick = async () => {
+  if (!(await motionStart())) return;
+  calSamples = []; toast('ゼロ合わせ中…（動かさないでください）', 0);
+  setTimeout(() => {
+    const S = calSamples || []; calSamples = null;
+    if (S.length < 5) { toast('センサーの値が取れませんでした', 3000); return; }
+    const avg = k => [0, 1, 2].map(i => S.reduce((a, x) => a + x[k][i], 0) / S.length);
+    gCal = {g: avg('ag'), bias: avg('lin')}; store.set('gCal', gCal);
+    toast('ゼロ合わせしました', 1500);
+  }, 1200);
+};
+if (gMode === 'sensor') { /* 許可はタップのときしか聞けないので、開いたときに動けば使う */ if (!(typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission)) motionStart(); }
+
+// ===== オービス（固定式の速度取締機）=====
+let orbisOn = !!store.get('orbis', false), camPins = [];
+function renderCams() {
+  camPins.forEach(m => m.remove()); camPins = [];
+  if (!orbisOn || !route || !route.cams) return;
+  route.cams.forEach(c => { const el = document.createElement('div'); el.className = 'camPin'; el.textContent = '📷'; camPins.push(new maplibregl.Marker({element: el}).setLngLat(c.p).addTo(map)); });
+}
+$('sOrbis').checked = orbisOn;
+$('sOrbis').onchange = () => {
+  orbisOn = $('sOrbis').checked; store.set('orbis', orbisOn); renderCams();
+  const n = route && route.cams ? route.cams.length : null;
+  toast(orbisOn ? 'オービス検知：ON' + (n != null ? `（このルートに ${n} か所）` : '') : 'オービス検知：OFF', 2000);
+  if (route && $('routeSheet').classList.contains('exp')) renderSteps();
+};
+
 $('banner').addEventListener('click', () => { listPref = !listOn; store.set('listPref', listPref); setList(listPref); });
 function renderList(along) {
   const t0 = timeAt(along), ul = $('bList'), top = ul.scrollTop;
   const rows = [...route.mans.filter(m => m.at > along + 8 && !minor(m) && m.icon !== 'start'),
     ...(route.sapa || []).filter(x => x.at > along).map(x => ({at: x.at, sapa: x})),
-    ...(route.tolls || []).filter(x => x.at > along).map(x => ({at: x.at, sapa: {kind: '¥', name: x.name}}))].sort((a, b) => a.at - b.at);
+    ...(route.tolls || []).filter(x => x.at > along).map(x => ({at: x.at, sapa: {kind: '¥', name: x.name}})),
+    ...(orbisOn ? route.cams || [] : []).filter(x => x.at > along).map(x => ({at: x.at, sapa: {kind: '📷', name: 'オービス'}}))].sort((a, b) => a.at - b.at);
   ul.innerHTML = rows.map(m => {
     if (m.sapa) { const sec = timeAt(m.at) - t0;
       return `<li><span class="ic" style="display:grid;place-items:center;font-weight:900">${m.sapa.kind}</span><span class="tx">${esc(m.sapa.name)}</span>
