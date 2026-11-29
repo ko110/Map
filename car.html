@@ -439,6 +439,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <div id="setPanel" class="hide"><div class="setc">
   <div class="seth"><b>設定</b><button id="setClose" aria-label="閉じる">✕</button></div>
   <div class="srow"><span>3D傾き<small>ON：普段は浅く、分岐の図のときだけ深く</small></span><label class="tg"><input type="checkbox" id="sTilt"><i></i></label></div>
+  <div class="srow"><span>地図の向き</span><div class="seg" id="sNorth"><button data-v="head">進行方向が上</button><button data-v="north">北が上</button></div></div>
   <div class="srow"><span>画面</span><div class="seg" id="sMode"><button data-v="day">昼</button><button data-v="night">夜</button></div></div>
   <div class="sh">車のアイコン</div>
   <div class="icons" id="sIcon"></div>
@@ -490,8 +491,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 38;
-const APP_NEWS = ['緑の帯の一覧の「あと○分・到着時刻」にも、実際の進み具合の補正をかけて下の所要時間とそろえるように'];
+const APP_VER = 39;
+const APP_NEWS = ['設定に「地図の向き」：進行方向が上／北が上', '緑の帯の一覧の時間にも進み具合の補正'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -2019,7 +2020,13 @@ $('zOut').onclick = () => { if (navigating && follow) { zoomAdj = Math.max(zoomA
 // 3D傾き：ON なら普段は浅く（28度）、分岐の図を出しているときだけ深く（48度）。OFF なら真上から
 let tilt3d = store.get('tilt', true);
 const pitchNow = () => !tilt3d ? 0 : juncFor !== null ? 48 : 28;
-function renderTilt() { $('sTilt').checked = tilt3d; }
+function renderTilt() { $('sTilt').checked = tilt3d; document.querySelectorAll('#sNorth button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'north') === northUp)); }
+let northUp = !!store.get('northUp', false);   // 地図の向き：false＝進行方向が上、true＝北が上
+document.querySelectorAll('#sNorth button').forEach(b => b.onclick = () => {
+  northUp = b.dataset.v === 'north'; store.set('northUp', northUp); renderTilt();
+  toast(northUp ? '北を上にしました' : '進行方向を上にしました', 1500);
+  if (navigating && follow) camera(true); else if (northUp) map.easeTo({bearing: 0, duration: 500});
+});
 renderTilt();
 $('sTilt').onchange = () => {
   tilt3d = $('sTilt').checked; store.set('tilt', tilt3d);
@@ -2038,7 +2045,7 @@ function camera(fast) {
   const land = matchMedia('(orientation: landscape) and (max-height: 600px)').matches;
   // 縦向き：バナーの下の、下寄りに現在地／横向き：左のパネルの右側の、下寄りに現在地
   const pad = land ? {top: H * 0.35, bottom: 0, left: br.right, right: 0} : {top: Math.max(0, br.bottom + (H - br.bottom) * 0.35), bottom: 0, left: 0, right: 0};
-  map.easeTo({center: shown || me, bearing: heading, pitch: pitchNow(), zoom,
+  map.easeTo({center: shown || me, bearing: northUp ? 0 : heading, pitch: pitchNow(), zoom,
     padding: pad,
     duration: fast ? 500 : 950, easing: t => t});
 }
