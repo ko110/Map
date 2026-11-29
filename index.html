@@ -304,6 +304,13 @@ body.nav .leaflet-control-attribution,body.sheet .leaflet-control-attribution{di
 #spNowBox.over small{color:#fff}
 #spLim{width:52px;height:52px;border-radius:50%;background:#fff;border:6px solid #d32f2f;display:grid;place-items:center;font-size:20px;font-weight:800;color:#1849a9;box-shadow:var(--shadow)}
 
+/* 拡大・縮小ボタン */
+#zoomBox{position:fixed;z-index:999;right:12px;bottom:calc(var(--bot) + 144px);display:flex;flex-direction:column;background:var(--card);border-radius:24px;box-shadow:var(--shadow);overflow:hidden;transition:bottom .25s}
+#zoomBox button{width:48px;height:46px;display:grid;place-items:center;color:var(--ink)}
+#zoomBox button+button{border-top:1px solid var(--line)}
+body.sheet #zoomBox{display:none}
+body.mini #zoomBox{bottom:calc(var(--bot) + 238px)}
+body.nav #zoomBox{bottom:calc(var(--navbar,90px) + 128px)}
 /* 地図デザインの切り替え */
 #styleBtn{bottom:calc(var(--bot) + 84px);color:var(--ink)}
 body.sheet #styleBtn,body.nav #styleBtn{display:none}
@@ -343,6 +350,7 @@ body.sheet #styleBtn,body.nav #styleBtn{display:none}
   #recenter,body.sheet #recenter,body.mini #recenter,body.nav #recenter{right:var(--sr);bottom:10px}
   #styleBtn,body.mini #styleBtn{right:var(--sr);bottom:70px}
   #rotBtn{right:var(--sr);bottom:70px}
+  #zoomBox,body.mini #zoomBox,body.nav #zoomBox{right:var(--sr);bottom:130px}
   #speedBox{left:auto;right:calc(var(--sr) + 60px);bottom:10px}
   #styleMenu{right:calc(var(--sr) + 58px);bottom:66px}
   #toast{left:calc(var(--sl) + var(--side) / 2);top:auto;bottom:16px;max-width:var(--side)}
@@ -390,6 +398,10 @@ body.sheet #styleBtn,body.nav #styleBtn{display:none}
 <button class="fab" id="recenter" aria-label="現在地">
   <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 19-7-4-7 4z"/></svg>
 </button>
+<div id="zoomBox">
+  <button id="zIn" aria-label="拡大"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="zOut" aria-label="縮小"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+</div>
 <button class="fab" id="styleBtn" aria-label="地図のデザイン">
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>
 </button>
@@ -1486,7 +1498,7 @@ let lastAlong = 0;
 function startNav(sim) {
   if (!route) return;
   if (!me && !sim) { toast('現在地が取れていません。「試す」で動作確認できます'); return; }
-  navigating = true; follow = true; spoken = {}; offCount = 0; hideJunc();
+  navigating = true; follow = true; spoken = {}; offCount = 0; zoomAdj = 0; hideJunc();
   if (routes.length > 1) { routes = [route]; drawRoute(false); }
   document.body.classList.add('nav'); showSheet(false); hidePoi();
   $('search').classList.add('hide'); $('navTop').classList.remove('hide'); $('navbar').classList.remove('hide');
@@ -1546,10 +1558,19 @@ $('shareBtn').onclick = async () => {
 };
 
 // 案内中の地図の位置：上の帯と下のバーの間の、下から約3割の位置に現在地を置く
+let zoomAdj = 0;   // 案内中に＋−ボタンで変えた分
 function navZoom() {
   const kmh = gpsSpeed * 3.6;
-  return kmh > 70 ? 15 : kmh > 35 ? 16 : 17;
+  return Math.max(10, Math.min(19, (kmh > 70 ? 15 : kmh > 35 ? 16 : 17) + zoomAdj));
 }
+$('zIn').onclick = () => {
+  if (navigating) { zoomAdj = Math.min(zoomAdj + 1, 3); if (follow) followView(); else map.zoomIn(); }
+  else map.zoomIn();
+};
+$('zOut').onclick = () => {
+  if (navigating) { zoomAdj = Math.max(zoomAdj - 1, -4); if (follow) followView(); else map.zoomOut(); }
+  else map.zoomOut();
+};
 const landQ = window.matchMedia ? matchMedia('(orientation: landscape) and (max-height: 600px)') : null;
 const isLandscape = () => !!(landQ && landQ.matches);
 window.addEventListener('resize', () => { if (navigating && follow) setTimeout(() => followView(false), 200); });
