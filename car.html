@@ -261,6 +261,7 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 #dlAsk{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:20px}
 #dlAsk .dlc{background:var(--card);border-radius:20px;padding:18px;max-width:360px;box-shadow:var(--shadow)}
 #dlAsk p{font-size:15px;line-height:1.6;color:var(--ink)}
+#news .newsOk{width:100%;height:44px;margin-top:12px}
 #news{position:fixed;z-index:50;left:50%;top:40%;transform:translate(-50%,-50%);width:min(320px,calc(100% - 48px));background:var(--card);border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.4);padding:16px 18px;transition:opacity .35s}
 #news.out{opacity:0}
 #news b{display:block;font-size:13px;color:var(--acc);margin-bottom:4px}
@@ -429,8 +430,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 28;
-const APP_NEWS = ['SA・PA の取り方を作り直し：高速かどうかの判定に頼らず、ルート全体をまとめて軽く検索（失敗したら自動でやり直し）', '取れたら、ルートの一覧・緑の帯の一覧にすぐ反映'];
+const APP_VER = 29;
+const APP_NEWS = ['高速を降りたあとの SA・PA は出さないように', '料金所も一覧に表示（¥）', '交差点に近づいたときの拡大を控えめに', 'このお知らせは OK で閉じるように'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -449,10 +450,10 @@ function toast(t, ms = 3000) {
 // ===== 版のお知らせ・新しい版のチェック =====
 {
   const el = $('news');
-  el.innerHTML = `<b>カーナビ v${APP_VER}</b><ul>${APP_NEWS.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
-  el.classList.remove('hide');
+  el.innerHTML = `<b>カーナビ v${APP_VER}</b><ul>${APP_NEWS.map(t => `<li>${esc(t)}</li>`).join('')}</ul><button class="btn pri newsOk" id="newsOk">OK</button>`;
+  el.classList.remove('hide', 'out');
   const close = () => { el.classList.add('out'); setTimeout(() => el.classList.add('hide'), 400); };
-  el.onclick = close; setTimeout(close, 2200);
+  $('newsOk').onclick = close;
 }
 async function checkUpdate() {
   try {
@@ -1192,7 +1193,7 @@ function renderSteps() {
     const title = m.icon === 'via' ? '経由地：' + (m.name[0] || '') : m.icon === 'start' ? (origin ? origin.name : '現在地') + 'から出発' : m.icon === 'arrive' ? m.action.replace('目的地', '目的地に到着') : m.action;
     const sub = [m.icon === 'via' ? '' : spot, tw, m.icon !== 'arrive' && m.road ? m.road + (m.icon === 'start' ? ' を進む' : 'へ') : '', m.icon === 'arrive' && dest ? dest.name : ''].filter(Boolean).join('　');
     rows.push(`<li><span class="ic">${ICON[m.icon] || ICON.straight}</span><span class="tx">${esc(title)}${sub ? `<em>${esc(sub)}</em>` : ''}</span><span class="ds">${len ? fmtDist(len) : ''}</span></li>`);
-    (route.sapa || []).filter(x => x.at > m.at && (!next || x.at <= next.at)).forEach(x =>     // 高速の SA・PA も間に
+    [...(route.sapa || []), ...(route.tolls || []).map(x => ({...x, kind: '¥'}))].filter(x => x.at > m.at && (!next || x.at <= next.at)).sort((a, b) => a.at - b.at).forEach(x =>     // 高速の SA・PA・料金所も間に
       rows.push(`<li class="sa"><span class="ic">${x.kind}</span><span class="tx">${esc(x.name)}<em>出発から ${fmtDist(x.at)}</em></span><span class="ds"></span></li>`));
   });
   $('rtSteps').innerHTML = rows.join('');
@@ -1276,14 +1277,16 @@ async function enrichSapa(rt, tryNo = 0) {
   }
   if (route !== rt && !routes.includes(rt)) return;
   const hasHw = rt.mans.some(m => m.hw || m.toll);
-  const segHw = along => { let m = null; for (const x of rt.mans) { if (x.at <= along + 1) m = x; else break; } return !m || m.hw || m.toll; };
+  // その地点を含む区間が「高速の本線」か（出口・入口のランプの区間は除く）
+  const RAMP = [17, 18, 19, 20, 21, 'off ramp', 'on ramp'];
+  const segHw = along => { let m = null; for (const x of rt.mans) { if (x.at <= along + 1) m = x; else break; } return !m || ((m.hw || m.toll) && !RAMP.includes(m.type)); };
   const sapa = new Map();
   for (const el of els.values()) {
     const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
     if (lat == null || !/^(services|rest_area)$/.test(t.highway || '')) continue;
     const s2 = snapOn(rt, [lon, lat]);
     if (s2.dist > 250) continue;                                   // ルートから離れたもの（反対の路線など）は除く
-    if (hasHw && !segHw(s2.along)) continue;                       // 一般道を走っている区間の横にあるものは除く
+    if (hasHw && !(segHw(s2.along) && segHw(s2.along + 300))) continue;   // 一般道・降りる直前の横にあるものは除く
     let name = (t['name:ja'] || t.name || '').replace(/サービスエリア/, 'SA').replace(/パーキングエリア/, 'PA');
     // 種類は名前を優先（OpenStreetMap の種類の登録が名前と食い違っていることがあるため）
     const kind = /PA/.test(name) ? 'PA' : /SA/.test(name) ? 'SA' : t.highway === 'services' ? 'SA' : 'PA';
@@ -1331,7 +1334,7 @@ async function enrichHighway(rt) {
       const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
       if (lat == null) continue;
       const s2 = snapOn(rt, [lon, lat]);
-      if (t.barrier === 'toll_booth') { if (s2.dist < 40) tolls.push(s2.along); continue; }
+      if (t.barrier === 'toll_booth') { if (s2.dist < 40) tolls.push({at: s2.along, name: t['name:ja'] || t.name || '料金所'}); continue; }
       if (t.highway === 'motorway_junction') { if (s2.dist < 40 && (t.name || t.ref)) juncs.push({at: s2.along, name: t.name || t.ref}); continue; }
     }
     // 分岐・出口の手前 600m 以内の JCT・IC 名を、名前のない案内に補う
@@ -1340,7 +1343,8 @@ async function enrichHighway(rt) {
       const jn = juncs.filter(x => m.at - x.at > -150 && m.at - x.at < 600).sort((a, b) => Math.abs(m.at - a.at) - Math.abs(m.at - b.at))[0];
       if (jn) m.name = [jn.name];
     }
-    rt.tolls = tolls.sort((a, b) => a - b).filter((x, i, a) => x > 300 && (i === 0 || x - a[i - 1] > 500));   // 近いものは1つに・出発直後は除く
+    rt.tolls = tolls.sort((a, b) => a.at - b.at).filter((x, i, a) => x.at > 300 && (i === 0 || x.at - a[i - 1].at > 500));   // 近いものは1つに・出発直後は除く
+    if (route === rt) { if ($('routeSheet').classList.contains('exp')) renderSteps(); if (listOn && navigating) renderList(curAlong); }
   } catch (e) { /* 取れなくても案内はできる */ }
 }
 function snapOn(rt, p) { const keep = route; route = rt; const r = snap(p); route = keep; return r; }
@@ -1897,7 +1901,7 @@ function onMove() {
   curAlong = s.along;
   // 一般道で曲がる交差点の 300m 手前から拡大、曲がり終えたら（次の案内が遠くなったら）元に戻す
   { const nm = nextMan(s.along);
-    const z = nm && !nm.hw && isTurn(nm) && nm.at - s.along <= 300 ? 1.3 : 0;
+    const z = nm && !nm.hw && isTurn(nm) && nm.at - s.along <= 300 ? 0.8 : 0;
     camera(z !== turnZoom ? (turnZoom = z, true) : false); }
   // 進む先のルートだけを濃く
   const ahead = [pointAt(s.along), ...route.coords.slice(s.seg + 1)];
@@ -1991,8 +1995,8 @@ function onMove() {
     lastMan = m;
   }
   // 料金所：500m 手前
-  const tb = (route.tolls || []).find(x => x > s.along + 30 && x - s.along <= 500);
-  if (tb && !spoken['toll' + tb]) { spoken['toll' + tb] = 1; announce(null, ['toll'], false, 'まもなく料金所です', [], true); }
+  const tb = (route.tolls || []).find(x => x.at > s.along + 30 && x.at - s.along <= 500);
+  if (tb && !spoken['toll' + tb.at]) { spoken['toll' + tb.at] = 1; announce(null, ['toll'], false, 'まもなく料金所です', [], true); }
   // 1時間ごとに休憩のお知らせ（試すときは使わない）
   if (!simTimer && Date.now() - restT0 >= 3600000) { restT0 = Date.now(); announce(null, ['rest'], false, '1時間走行しました。休憩しませんか', [], true); }
 }
@@ -2014,7 +2018,8 @@ $('banner').addEventListener('click', () => { listPref = !listOn; store.set('lis
 function renderList(along) {
   const t0 = timeAt(along), ul = $('bList'), top = ul.scrollTop;
   const rows = [...route.mans.filter(m => m.at > along + 8 && !minor(m) && m.icon !== 'start'),
-    ...(route.sapa || []).filter(x => x.at > along).map(x => ({at: x.at, sapa: x}))].sort((a, b) => a.at - b.at);
+    ...(route.sapa || []).filter(x => x.at > along).map(x => ({at: x.at, sapa: x})),
+    ...(route.tolls || []).filter(x => x.at > along).map(x => ({at: x.at, sapa: {kind: '¥', name: x.name}}))].sort((a, b) => a.at - b.at);
   ul.innerHTML = rows.map(m => {
     if (m.sapa) { const sec = timeAt(m.at) - t0;
       return `<li><span class="ic" style="display:grid;place-items:center;font-weight:900">${m.sapa.kind}</span><span class="tx">${esc(m.sapa.name)}</span>
