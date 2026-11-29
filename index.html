@@ -138,9 +138,21 @@ body.mini #styleBtn{bottom:calc(var(--bot) + 178px)}
 .rl .tx em{display:block;font-style:normal;font-size:13px;color:var(--green);font-weight:700}
 .rl li.now{opacity:1}
 #guide{position:relative;padding:0!important;overflow:hidden}
-#gScroll{height:var(--gh,auto);overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#gScroll{cursor:pointer}
+#gList{list-style:none;margin:0;padding:4px 0;height:var(--gh,auto);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;cursor:pointer}
+#gList li{display:flex;align-items:center;gap:10px;padding:6px 14px;border-top:1px solid rgba(255,255,255,.18)}
+#gList li:first-child{border-top:0}
+#gList li.first{background:rgba(255,255,255,.12)}
+#gList .ic{flex:none;width:28px;height:28px}
+#gList .tx{flex:1;min-width:0;font-size:15px;font-weight:700;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#gList .tx em{display:block;font-style:normal;font-size:12px;font-weight:700;opacity:.85;overflow:hidden;text-overflow:ellipsis}
+#gList .ds{flex:none;text-align:right;font-size:12px;line-height:1.3;opacity:.95;white-space:nowrap}
+#gList .ds b{font-size:15px}
+#gList .sab{font-size:11px;height:20px;min-width:28px;background:#fff;color:var(--green)}
+#gList .sab.PA{color:#1f6fd1}
+#guide.listing .gmore{display:none}
 #gScroll::-webkit-scrollbar{display:none}
-.gc{scroll-snap-align:start;scroll-snap-stop:always;padding:10px 14px;min-height:var(--gh,0);display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+.gc{padding:10px 14px;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
 .gc+.gc{border-top:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.08)}
 .gc .gi{flex:none;width:44px;height:44px}
 .gc .gd{font-size:28px;font-weight:800;line-height:1.05}
@@ -386,7 +398,8 @@ body.sheet #styleBtn,body.nav #styleBtn{display:none}
 <div id="navTop" class="hide">
   <div id="guide">
     <div id="gScroll"></div>
-    <button class="gmore" id="gMore">一覧</button>
+    <ul id="gList" class="hide"></ul>
+    <span class="gmore" id="gMore">一覧</span>
   </div>
   <div id="junc" class="hide">
     <div class="dia"><div id="jDia"></div><div id="jSign" class="sign"></div></div>
@@ -1419,7 +1432,7 @@ function stopNav() {
   clearInterval(simTimer); simTimer = null;
   document.body.classList.remove('nav');
   $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide');
-  $('speedBox').classList.add('hide'); $('saPanel').classList.add('hide'); closeRL(); hideJunc();
+  $('speedBox').classList.add('hide'); $('saPanel').classList.add('hide'); closeRL(); setGList(false); hideJunc();
   if (canRotate) { $('rotBtn').classList.add('hide'); map.setBearing(0); }
   keepAwake(false);
   try { speechSynthesis.cancel(); } catch (e) {}
@@ -1492,10 +1505,7 @@ function renderRL() {
   }).join('');
 }
 function closeRL() { rlOpen = false; $('rlPanel').classList.add('hide'); }
-$('gMore').onclick = () => {
-  if (rlOpen) { closeRL(); return; }
-  rlOpen = true; renderRL(); $('rlPanel').classList.remove('hide'); $('rlPanel').scrollTop = 0;
-};
+$('gMore').onclick = e => { e.stopPropagation(); setGList(!gListOn); };
 $('rlClose').onclick = closeRL;
 
 // ===== 緑の帯：次の案内 → 上にスクロールすると、その先の案内を順に（距離・時間つき）=====
@@ -1510,7 +1520,7 @@ function bannerCard(st, i, along, f, t0) {
   let foot;
   if (i === 0) {
     const then = route.steps.slice(route.steps.indexOf(st) + 1).find(x => x.kind !== 'straight');
-    foot = then ? `<span>その先</span><b>${fmtDist((then.at - st.at) * f)}</b>${ICON[then.icon]}<span class="tt">${esc(spotOf(then) ? spotOf(then) + '　' : '')}${esc(stepText(then))}</span><span class="ghint">↑</span>`
+    foot = then ? `<span>その先</span><b>${fmtDist((then.at - st.at) * f)}</b>${ICON[then.icon]}<span class="tt">${esc(spotOf(then) ? spotOf(then) + '　' : '')}${esc(stepText(then))}</span>`
       : `<span>あと${fmtTime(sec)}・${fmtClock(sec)}着</span>`;
   } else foot = `<span>あと${fmtTime(sec)}・${fmtClock(sec)}着</span><span class="ghint">${i + 1}つ目</span>`;
   return `<div class="gc"><div class="g1"><div class="gi">${ICON[st.icon]}</div><div style="min-width:0;flex:1">
@@ -1519,23 +1529,44 @@ function bannerCard(st, i, along, f, t0) {
     ${tail ? `<div class="gdest ${st.dest ? 'hwsign' : ''}">${esc(tail)}</div>` : ''}</div></div>
     <div class="gb">${foot}</div></div>`;
 }
+let gListOn = false;
 function renderBanner(idx, along, f) {
   const sc = $('gScroll'), t0 = timeAt(along);
-  const list = route.steps.slice(idx).filter((st, i) => i === 0 || st.kind !== 'straight').slice(0, 40);
-  const top = sc.scrollTop;
-  sc.innerHTML = list.map((st, i) => bannerCard(st, i, along, f, t0)).join('');
-  // 帯の高さは1枚目に合わせて固定（大きさは変えない）
-  const key = idx + ':' + list.length;
-  if (key !== gKey) {
-    gKey = key;
-    document.documentElement.style.removeProperty('--gh');
-    const first = sc.firstElementChild;
-    if (first) document.documentElement.style.setProperty('--gh', first.offsetHeight + 'px');
-  }
-  // しばらく触っていなければ、次の案内（1枚目）に戻す
-  if (top > 0 && Date.now() - gTouchT > 8000) sc.scrollTo({top: 0, behavior: 'smooth'});
-  else sc.scrollTop = top;
+  sc.innerHTML = bannerCard(route.steps[idx], 0, along, f, t0);
+  // 一覧に切り替えても帯の大きさが変わらないよう、通常表示の高さを覚えておく
+  if (!gListOn) {
+    const h = sc.offsetHeight;
+    if (h) document.documentElement.style.setProperty('--gh', h + 'px');
+  } else renderGList(along, f, t0);
 }
+// 帯の中の一覧：目的地までの曲がり角・SA/PA を全部（距離・あと何分・何時着）
+function renderGList(along, f, t0) {
+  const items = [];
+  route.steps.forEach(st => {
+    if (st.at <= along + 5 || st.kind === 'depart' || (st.kind === 'straight' && !st.dest)) return;
+    items.push({at: st.at, ic: `<span class="ic">${ICON[st.icon]}</span>`, spot: spotOf(st),
+      name: st.kind === 'arrive' ? '目的地' + (dest ? '　' + dest.name : '') : stepText(st)});
+  });
+  route.sapa.forEach(x => { if (x.at > along) items.push({at: x.at, ic: `<span class="ic" style="display:grid;place-items:center"><span class="sab ${x.kind}">${x.kind}</span></span>`, spot: '', name: x.name}); });
+  items.sort((a, b) => a.at - b.at);
+  const ul = $('gList'), top = ul.scrollTop;
+  ul.innerHTML = items.map((it, i) => {
+    const sec = timeAt(it.at) - t0;
+    return `<li class="${i === 0 ? 'first' : ''}">${it.ic}<span class="tx">${it.spot ? `<em>${esc(it.spot)}</em>` : ''}${esc(it.name)}</span>
+      <span class="ds"><b>${fmtDist((it.at - along) * f)}</b><br>あと${fmtTime(sec)}・${fmtClock(sec)}</span></li>`;
+  }).join('');
+  ul.scrollTop = top;
+}
+function setGList(on) {
+  gListOn = on;
+  $('gScroll').classList.toggle('hide', on);
+  $('gList').classList.toggle('hide', !on);
+  $('guide').classList.toggle('listing', on);
+  if (on) { $('gList').scrollTop = 0; if (route && me) onMove(); }
+}
+// 帯をタップ → 一覧。一覧をタップ（スクロールではなくタップ）→ 元に戻る
+$('gScroll').onclick = () => setGList(true);
+$('gList').onclick = () => setGList(false);
 
 const curStep = along => { let c = null; for (const s of route.steps) { if (s.at <= along + 5) c = s; else break; } return c; };
 
