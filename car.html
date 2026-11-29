@@ -177,6 +177,9 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 
 #toast{position:fixed;z-index:40;left:50%;transform:translateX(-50%);bottom:calc(var(--bot) + 160px);background:rgba(15,23,42,.92);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:calc(100% - 32px);text-align:center;transition:opacity .2s}
 #toast.off{opacity:0;pointer-events:none}
+#dlAsk{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:20px}
+#dlAsk .dlc{background:var(--card);border-radius:20px;padding:18px;max-width:360px;box-shadow:var(--shadow)}
+#dlAsk p{font-size:15px;line-height:1.6;color:var(--ink)}
 #news{position:fixed;z-index:50;left:50%;top:40%;transform:translate(-50%,-50%);width:min(320px,calc(100% - 48px));background:var(--card);border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.4);padding:16px 18px;transition:opacity .35s}
 #news.out{opacity:0}
 #news b{display:block;font-size:13px;color:var(--acc);margin-bottom:4px}
@@ -289,6 +292,13 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 19-7-4-7 4z"/></svg>
 </button>
 
+<div id="dlAsk" class="hide">
+  <div class="dlc">
+    <b>音声案内の準備</b>
+    <p>地名まで喋る音声案内のために、最初の1回だけ<strong>約60MB</strong>の音声データをダウンロードします（Wi-Fi 推奨）。2回目からは不要です。<br>ダウンロードしない場合は、方向ごとのチャイムで案内します。</p>
+    <div class="acts"><button class="btn pri" id="dlYes">ダウンロード</button><button class="btn sec" id="dlNo">今はしない</button></div>
+  </div>
+</div>
 <div id="news" class="hide"></div>
 <button id="upd" class="hide"></button>
 <div id="toast" class="off"></div>
@@ -296,8 +306,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 7;
-const APP_NEWS = ['地名・方面まで喋る音声案内（オンライン音声合成を Web Audio で再生）', '取れないときは音声ファイル →「ポンッ」の順に自動で切り替え', 'ナビ開始のタップで音のロックを確実に解除'];
+const APP_VER = 8;
+const APP_NEWS = ['外部サーバーを使わず、ブラウザ内で日本語の音声を作って再生（初回のみ約60MB）', '音声が使えないときは方向ごとのチャイム（右：ピロリン／左：ポロロン／高速分岐：ピンポーン）'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -949,6 +959,7 @@ function prepAudio() {   // タップの直後に呼ぶ（iPhone は音を鳴ら
     src.buffer = b; src.connect(actx.destination); src.start(0);
   } catch (e) {}
   if (sound === 'voice' && !loading) loading = loadClips();
+  if (sound === 'voice') askPiper();
 }
 async function loadClips() {
   await Promise.all(Object.keys(CLIPS).map(async k => {
@@ -964,49 +975,98 @@ async function loadClips() {
     buffers[k] = null;
   }));
   const n = Object.values(buffers).filter(Boolean).length;
-  if (navigating) toast(n ? `音声ファイル ${n}個を読み込みました` : '音声ファイルが無いので「ポンッ」で案内します', 2500);
+  if (navigating && n) toast(`音声ファイル ${n}個を読み込みました`, 2500);
 }
-function chimeAt(t, strong) {   // ポンッ（直前はポンポンッ）。鳴り終わる時刻を返す
-  (strong ? [[988, 0], [1319, .16]] : [[1047, 0]]).forEach(([hz, d]) => {
+function tones(t, list, len = .35, type = 'sine') {   // [周波数, 開始の遅れ] の並びを鳴らす。鳴り終わる時刻を返す
+  let end = t;
+  list.forEach(([hz, d, l = len]) => {
     const o = actx.createOscillator(), g = actx.createGain();
-    o.type = 'sine'; o.frequency.value = hz;
-    g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.4, t + d + .015); g.gain.exponentialRampToValueAtTime(.001, t + d + .35);
-    o.connect(g).connect(actx.destination); o.start(t + d); o.stop(t + d + .4);
+    o.type = type; o.frequency.value = hz;
+    g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.38, t + d + .012); g.gain.exponentialRampToValueAtTime(.001, t + d + l);
+    o.connect(g).connect(actx.destination); o.start(t + d); o.stop(t + d + l + .05);
+    end = Math.max(end, t + d + l);
   });
-  return t + (strong ? .52 : .38);
+  return end;
 }
-// ===== オンライン音声合成（地名・方面まで読み上げる）=====
-// 文 → 音声データ（mp3）を取得 → decodeAudioData → AudioBufferSourceNode で再生（speechSynthesis は使わない）
-// ※ StreamElements の音声合成は公式に公開された API ではないため、使えなくなることがある。そのときは自動で次の方法へ
-const TTS = [
-  {name: 'StreamElements', url: t => 'https://api.streamelements.com/kappa/v2/speech?voice=Mizuki&text=' + encodeURIComponent(t)},
-];
+function chimeAt(t, strong) {   // ポンッ（直前はポンポンッ）
+  return tones(t, strong ? [[988, 0], [1319, .16]] : [[1047, 0]]);
+}
+// 方向ごとのナビチャイム（音声が使えないとき）
+//   右：ピロリン♪（上がる）／左：ポロロン♪（下がる）／高速の分岐・出口：ピンポーン♪／到着：ドミソ♪
+const NAVCHIME = {
+  right: [[1047, 0, .16], [1319, .11, .16], [1568, .22, .3]],
+  left: [[784, 0, .16], [659, .11, .16], [523, .22, .3]],
+  junc: [[1319, 0, .45], [1047, .38, .7]],
+  arrive: [[523, 0, .25], [659, .14, .25], [784, .28, .25], [1047, .42, .55]],
+};
+function navChimeAt(t, kind, strong) {
+  if (!NAVCHIME[kind]) return chimeAt(t, strong);
+  const end = tones(t, NAVCHIME[kind], .3, 'triangle');
+  return strong ? tones(end + .08, NAVCHIME[kind], .3, 'triangle') : end;   // 直前は2回
+}
+function chimeKind(acts) {
+  const a = (acts || []).find(k => !/^(d\d|soon)/.test(k)) || '';   // 距離（2km 先など）を飛ばして、動作の部分を見る
+  if (/^(exit|fork|enter|merge)/.test(a)) return 'junc';
+  if (a === 'arrive') return 'arrive';
+  if (/right/.test(a)) return 'right';
+  if (/left/.test(a)) return 'left';
+  return null;
+}
+// ===== ブラウザ内の音声合成（piper-plus：VITS を WebAssembly で動かす。外部 API へは通信しない）=====
+// 初回だけ声のモデルと辞書（約60MB）をダウンロード。以後はブラウザ内に保存されたものを使う
+const PIPER_URLS = ['https://cdn.jsdelivr.net/npm/piper-plus@0.6.0/src/index.js', 'https://cdn.jsdelivr.net/npm/piper-plus@0.5.0/src/index.js'];
+const ORT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.mjs';
+let piper = null, piperLoading = null, piperFailed = false;
 const ttsCache = new Map();          // 文 → Promise<AudioBuffer|null>
-let ttsDownUntil = 0, ttsOk = 0, ttsNg = 0;
+let ttsOk = 0, ttsNg = 0;
+function loadPiper() {
+  if (piper || piperLoading) return piperLoading;
+  piperLoading = (async () => {
+    try {
+      const ort = await import(ORT_URL);
+      let mod = null;
+      for (const u of PIPER_URLS) { try { mod = await import(u); break; } catch (e) {} }
+      if (!mod || !mod.PiperPlus) throw new Error('piper-plus');
+      let lastPct = -1;
+      piper = await mod.PiperPlus.initialize({model: 'tsukuyomi', ort, onProgress: e => {
+        const pct = Math.round((e.progress || 0) * (e.progress > 1 ? 1 : 100));
+        if (pct !== lastPct && pct % 10 === 0) { lastPct = pct; toast(`音声データを準備中… ${pct}%`, 0); }
+      }});
+      store.set('piperReady', true);
+      toast('音声の準備ができました', 2000);
+      return piper;
+    } catch (e) {
+      piperFailed = true;
+      toast('音声データを読み込めませんでした。方向ごとのチャイムで案内します', 4000);
+      return null;
+    }
+  })();
+  return piperLoading;
+}
 function getTTS(text) {
-  if (!text || !actx) return Promise.resolve(null);
+  if (!text || !actx || !piper) return Promise.resolve(null);
   if (ttsCache.has(text)) return ttsCache.get(text);
   const p = (async () => {
-    if (Date.now() < ttsDownUntil) return null;              // 失敗が続いたら1分休む
-    for (const prov of TTS) {
-      try {
-        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000);
-        const res = await fetch(prov.url(text), {signal: ac.signal});
-        clearTimeout(tm);
-        if (!res.ok) throw new Error(res.status);
-        const ab = await res.arrayBuffer();
-        const buf = await new Promise((ok, ng) => actx.decodeAudioData(ab, ok, ng));
-        ttsOk++;
-        return buf;
-      } catch (e) { ttsNg++; }
-    }
-    ttsDownUntil = Date.now() + 60000;
-    ttsCache.delete(text);                                     // 次の機会にもう一度試す
-    return null;
+    try {
+      const r = await piper.synthesize(text);
+      const buf = actx.createBuffer(1, r.samples.length, r.sampleRate || 22050);
+      buf.getChannelData(0).set(r.samples);
+      ttsOk++;
+      return buf;
+    } catch (e) { ttsNg++; ttsCache.delete(text); return null; }
   })();
   ttsCache.set(text, p);
   return p;
 }
+// 初回のダウンロードの確認
+function askPiper() {
+  if (piper || piperLoading || store.get('piperAsked', false) && !store.get('piperReady', false)) return;
+  if (store.get('piperReady', false)) { loadPiper(); return; }   // 2回目以降はブラウザ内の保存から読む
+  $('dlAsk').classList.remove('hide');
+}
+$('dlYes').onclick = () => { $('dlAsk').classList.add('hide'); store.set('piperAsked', true); loadPiper(); };
+$('dlNo').onclick = () => { $('dlAsk').classList.add('hide'); store.set('piperAsked', true); toast('チャイムで案内します。音声ボタンを長押しすると、あとから準備できます', 4000); };
+$('voiceBtn').addEventListener('contextmenu', e => { e.preventDefault(); store.set('piperAsked', false); askPiper(); });
 const sayName = t => String(t).replace(/SIC/g, 'スマートインター').replace(/JCT/g, 'ジャンクション').replace(/IC/g, 'インター')
   .replace(/SA/g, 'サービスエリア').replace(/PA/g, 'パーキングエリア');
 const LEAD = {d2km: '2キロ先', d1km: '1キロ先', d500: 'あと500メートル', d200: 'あと200メートル', soon: 'まもなく'};
@@ -1033,14 +1093,16 @@ function prefetchFor(m, hw) {
 async function announce(dist, acts, strong, text) {
   if (sound === 'off' || !actx) return;
   let online = null;
-  if (sound === 'voice' && text) {
-    // 取ってある音声を待つのは最大 1.5 秒まで（遅れて喋るより、ファイルやポンッのほうがいい）
+  if (sound === 'voice' && text && piper) {
+    // 作っておいた音声を待つのは最大 1.5 秒まで（遅れて喋るより、チャイムのほうがいい）
     online = await Promise.race([getTTS(text), new Promise(r => setTimeout(() => r(null), 1500))]);
   }
   try {
     if (actx.state !== 'running') actx.resume();
     let t = Math.max(actx.currentTime + .05, playEnd);        // 前の案内と重ならないように
-    t = chimeAt(t, strong);
+    const act0 = sound === 'voice' ? (acts || []).find(k => buffers[k]) : null;
+    if (online || act0) t = chimeAt(t, strong);                // 音声があるときは「ポンッ」→ 音声
+    else { playEnd = navChimeAt(t, chimeKind(acts), strong); return; }   // 音声がないときは方向ごとのチャイム
     if (sound === 'voice' && online) {
       const src = actx.createBufferSource();
       src.buffer = online; src.connect(actx.destination); src.start(t + .05);
@@ -1106,7 +1168,7 @@ function startNav(sim) {
   keepAwake(true); prepAudio();
   setFollow(true);
   announce(null, ['start'], false, '案内を開始します');
-  if (sound === 'voice') setTimeout(() => { if (navigating) toast(ttsOk ? '音声：オンライン音声合成で案内中' : ttsNg ? '音声：オンライン音声合成が使えないため、音声ファイル／ポンッで案内中' : '', 3500); }, 8000);
+  if (sound === 'voice') setTimeout(() => { if (navigating) toast(piper ? '音声：ブラウザ内の音声合成で案内中' : piperLoading && !piperFailed ? '音声データを準備中です。それまではチャイムで案内します' : '音声：チャイムで案内中', 3500); }, 8000);
   $('speedBtn').classList.toggle('hide', !sim);
   if (sim) {
     simDist = 0; simMul = 1; $('speedBtn').textContent = '×1';
