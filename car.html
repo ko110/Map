@@ -262,7 +262,9 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 .colors button{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
 .colors button.on{box-shadow:0 0 0 3px var(--blue)}
 #gZero{width:100%;height:40px;margin-top:8px;font-size:13px}
-#gBox{position:fixed;z-index:15;right:154px;bottom:calc(var(--navbar,96px) + 3px);width:78px;height:78px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center}
+#gBox{position:fixed;z-index:15;right:76px;bottom:calc(var(--bot) + 12px);width:78px;height:78px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center}
+body.nav #gBox{right:154px;bottom:calc(var(--navbar,96px) + 3px)}
+body.sheeton #gBox{display:none}   /* 場所・ルートの画面を開いている間は隠す */
 #gBox svg{position:absolute;inset:6px;width:66px;height:66px}
 #gBox .g0{fill:none;stroke:var(--line);stroke-width:2.5}
 #gBox .g1{fill:none;stroke:var(--line);stroke-width:1;opacity:.8}
@@ -341,7 +343,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   #volPanel{bottom:12px;left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);right:auto}
   body.nav .maplibregl-ctrl-bottom-left{bottom:calc(var(--navbar,80px) + 16px);left:calc(env(safe-area-inset-left) + min(340px,40vw) + 100px)}
   #spBox{bottom:3px}
-  #gBox{bottom:0}
+  #gBox,body.nav #gBox{bottom:0}
   body.nav #poiBar{left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);bottom:12px;flex-direction:row}
   body.nav #poiCard{left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);right:auto;width:min(380px,40vw);bottom:70px}
   #poiBar{left:calc(env(safe-area-inset-left) + min(400px,46vw) + 18px);top:calc(var(--top) + 12px)}
@@ -497,8 +499,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 41;
-const APP_NEWS = ['設定の小画面は高さを決めてスクロールできるように（続きがあるときは下に案内）', '案内していないときも現在地を追いかける・画面を暗くしない'];
+const APP_VER = 42;
+const APP_NEWS = ['Gインジケーターを ON にすると、案内していないときも表示（現在地ボタンの左）', '設定の小画面はスクロールできるように'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -704,7 +706,7 @@ function setMe(p, hd, spd) {
     else if (prev && hav(prev, me) > 3) heading = bearingOf(prev, me);
   }
   meMarker.setLngLat(shown).setRotation(heading);
-  if (navigating) gFromGps();
+  gFromGps();
   $('spNow').textContent = Math.round(speed * 3.6 * (simTimer ? simMul : 1));   // 時速（試すときは倍速ぶんも）
   if (!meOnMap) { meMarker.addTo(map); meOnMap = true; if (!navigating) map.jumpTo({center: me, zoom: 15}); }
   if (navigating) onMove(); else cruiseCam(false);
@@ -1982,7 +1984,7 @@ function stopNav() {
   navigating = false;
   clearInterval(simTimer); simTimer = null; dr = null; $('drBadge').classList.add('hide');
   document.body.classList.remove('nav');
-  $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide'); hideJunc(); setList(false); $('recenter').classList.add('hide'); $('speedBtn').classList.add('hide'); $('spBox').classList.add('hide'); $('gBox').classList.add('hide'); volPanel(false); spdPanel(false); turnZoom = 0;
+  $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide'); hideJunc(); setList(false); $('recenter').classList.add('hide'); $('speedBtn').classList.add('hide'); $('spBox').classList.add('hide'); renderG(); volPanel(false); spdPanel(false); turnZoom = 0;
   if (!awakeAlways) keepAwake(false);
   map.easeTo({pitch: 0, bearing: northUp ? 0 : heading, duration: 600});
 }
@@ -2211,7 +2213,7 @@ function renderG() {
   $('gZero').classList.toggle('hide', gMode !== 'sensor');
   $('sGnote').textContent = gMode === 'sensor' ? 'iPhone の傾きセンサーで測ります。ホルダーに固定して、停車中に「ゼロ合わせ」を押してください'
     : gMode === 'gps' ? 'GPS の速さと向きの変化から計算します（1秒ごとの大まかな値）' : '';
-  $('gBox').classList.toggle('hide', gMode === 'off' || !navigating);
+  $('gBox').classList.toggle('hide', gMode === 'off');   // 案内していないときも出す
 }
 function drawG(gl, gt) {   // gl：前後（加速がプラス）、gt：左右（右へ曲がる力がプラス）
   gNow = [gNow[0] * .7 + gl * .3, gNow[1] * .7 + gt * .3];
