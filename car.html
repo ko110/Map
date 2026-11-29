@@ -112,6 +112,8 @@ body.nav #poiCard{bottom:calc(var(--navbar,96px) + 12px)}
 /* ===== 右側のボタン ===== */
 .fab{position:fixed;z-index:15;right:12px;width:54px;height:54px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center;color:var(--ink)}
 #modeBtn{bottom:calc(var(--bot) + 90px)}
+#tiltBtn{right:76px;bottom:calc(var(--bot) + 90px);font-weight:900;font-size:16px;color:var(--sub)}
+#tiltBtn.on{color:#fff;background:var(--blue)}
 #zoomBox{position:fixed;z-index:15;right:12px;bottom:calc(var(--bot) + 156px);display:flex;flex-direction:column;background:var(--card);border-radius:27px;box-shadow:var(--shadow)}
 #zoomBox button:first-of-type{border-radius:27px 27px 0 0}#zoomBox button:last-of-type{border-radius:0 0 27px 27px}
 #zoomBox .maplibregl-ctrl-scale{position:absolute;right:0;bottom:calc(100% + 8px);margin:0;box-shadow:var(--shadow)}
@@ -125,8 +127,10 @@ body.sheeton #zoomBox{bottom:calc(var(--sheet,220px) + 142px)}
 body.nav #zoomBox{bottom:calc(var(--navbar,96px) + 142px)}
 #locBtn{bottom:calc(var(--bot) + 24px);color:var(--acc)}
 body.sheeton #modeBtn{bottom:calc(var(--sheet,220px) + 76px)}
+body.sheeton #tiltBtn{bottom:calc(var(--sheet,220px) + 76px)}
 body.sheeton #locBtn{bottom:calc(var(--sheet,220px) + 12px)}
 body.nav #modeBtn{bottom:calc(var(--navbar,96px) + 76px)}
+body.nav #tiltBtn{bottom:calc(var(--navbar,96px) + 76px)}
 body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 #recenter{position:fixed;z-index:16;left:12px;bottom:calc(var(--navbar,96px) + 14px);height:50px;padding:0 22px;border-radius:25px;background:var(--blue);color:#fff;font-weight:800;font-size:16px;box-shadow:var(--shadow);display:flex;align-items:center;gap:8px}
 
@@ -270,7 +274,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   .sheet{bottom:8px;border-radius:18px;max-height:calc(100dvh - 16px);overflow:auto}
   #bDist{font-size:40px}
   #bIcon{width:56px;height:56px}
-  #modeBtn,body.nav #modeBtn,body.sheeton #modeBtn{bottom:76px}
+  #modeBtn,body.nav #modeBtn,body.sheeton #modeBtn,#tiltBtn,body.nav #tiltBtn,body.sheeton #tiltBtn{bottom:76px}
   #locBtn,body.nav #locBtn,body.sheeton #locBtn{bottom:12px}
   #zoomBox,body.nav #zoomBox,body.sheeton #zoomBox{bottom:140px}
   #recenter{left:auto;right:156px;transform:none;bottom:12px}
@@ -395,6 +399,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <button id="zOut" aria-label="縮小"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
 </div>
 <button class="fab" id="modeBtn" aria-label="昼・夜の切り替え"></button>
+<button class="fab" id="tiltBtn" aria-label="3D傾き">3D</button>
 <button class="fab" id="locBtn" aria-label="現在地">
   <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 19-7-4-7 4z"/></svg>
 </button>
@@ -413,8 +418,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 25;
-const APP_NEWS = ['周辺検索：コンビニ・ガソリン・道の駅のボタン（押したときだけ検索。案内中はルートの前方）', 'ピンをタップして「経由地に追加」「目的地に設定」', '経由地に対応（ルート画面で削除もできる）', 'お気に入り：場所の画面の ☆ で登録、検索欄をタップすると一覧'];
+const APP_VER = 26;
+const APP_NEWS = ['停車中・時速5km未満では、地図の向きがGPSのブレで回らないように', '案内中、ルート線の近く（25m以内）なら現在地を線の上に寄せてなめらかに表示', '「3D」ボタン：ON で普段は浅め、分岐の図が出ると深めに傾く／OFF で真上から'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -573,13 +578,28 @@ meEl.className = 'me';
 meEl.innerHTML = '<svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="rgba(59,130,246,.25)"/><path d="M20 5l11 27-11-6-11 6z" fill="#3b82f6" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>';
 const meMarker = new maplibregl.Marker({element: meEl, rotationAlignment: 'map', pitchAlignment: 'map'});
 let meOnMap = false;
+const SLOW = 1.4;   // 秒速1.4m ＝ 時速5km。これより遅い（停車中など）ときは、GPSのブレで向きを変えない
+let shown = null;   // 画面に出す現在地（案内中、ルート線の近くなら線の上に寄せる）
+function dispPos(p) {
+  if (!navigating || !route || waitJoin) return {p, s: null};
+  const s = snap(p);
+  if (s.dist > 25) return {p, s};                       // 25m 以上外れていたら、そのままの位置
+  const q = pointAt(s.along), w = s.dist <= 12 ? 1 : 1 - (s.dist - 12) / 13;   // 12m までは線の上、25m までは少しずつ
+  return {p: [p[0] + (q[0] - p[0]) * w, p[1] + (q[1] - p[1]) * w], s};
+}
 function setMe(p, hd, spd) {
   const prev = me;
   me = p;
   speed = spd || 0;
-  if (hd != null && !isNaN(hd) && speed > 1.5) heading = hd;
-  else if (prev && hav(prev, me) > 3) heading = bearingOf(prev, me);
-  meMarker.setLngLat(me).setRotation(heading);
+  const moving = speed >= SLOW;
+  const dp = dispPos(me);
+  shown = dp.p;
+  if (moving) {
+    if (dp.s && dp.s.dist <= 25) heading = bearingOf(pointAt(Math.max(0, dp.s.along - 10)), pointAt(Math.min(route.dist, dp.s.along + 10)));   // ルートの向き（なめらか）
+    else if (hd != null && !isNaN(hd)) heading = hd;
+    else if (prev && hav(prev, me) > 3) heading = bearingOf(prev, me);
+  }
+  meMarker.setLngLat(shown).setRotation(heading);
   $('spNow').textContent = Math.round(speed * 3.6 * (simTimer ? simMul : 1));   // 時速（試すときは倍速ぶんも）
   if (!meOnMap) { meMarker.addTo(map); meOnMap = true; if (!navigating) map.jumpTo({center: me, zoom: 15}); }
   if (navigating) onMove();
@@ -1750,6 +1770,16 @@ $('zIn').onclick = () => { if (navigating && follow) { zoomAdj = Math.min(zoomAd
 $('zOut').onclick = () => { if (navigating && follow) { zoomAdj = Math.max(zoomAdj - 1, -5); camera(true); } else map.zoomOut(); };
 
 // カメラ：進行方向を上に、45〜50度傾けて先を見通す。現在地は画面の下寄り
+// 3D傾き：ON なら普段は浅く（28度）、分岐の図を出しているときだけ深く（48度）。OFF なら真上から
+let tilt3d = store.get('tilt', true);
+const pitchNow = () => !tilt3d ? 0 : juncFor !== null ? 48 : 28;
+function renderTilt() { $('tiltBtn').classList.toggle('on', tilt3d); }
+renderTilt();
+$('tiltBtn').onclick = () => {
+  tilt3d = !tilt3d; store.set('tilt', tilt3d); renderTilt();
+  toast(tilt3d ? '3D傾き：ON' : '3D傾き：OFF（真上から）', 1200);
+  if (navigating && follow) camera(true); else map.easeTo({pitch: tilt3d ? 28 : 0, duration: 500});
+};
 let turnZoom = 0;   // 曲がる交差点に近づいたときの拡大ぶん
 function camera(fast) {
   if (!me || !follow) return;
@@ -1759,7 +1789,7 @@ function camera(fast) {
   const land = matchMedia('(orientation: landscape) and (max-height: 600px)').matches;
   // 縦向き：バナーの下の、下寄りに現在地／横向き：左のパネルの右側の、下寄りに現在地
   const pad = land ? {top: H * 0.35, bottom: 0, left: br.right, right: 0} : {top: Math.max(0, br.bottom + (H - br.bottom) * 0.35), bottom: 0, left: 0, right: 0};
-  map.easeTo({center: me, bearing: heading, pitch: kmh > 45 ? 50 : 45, zoom,
+  map.easeTo({center: shown || me, bearing: heading, pitch: pitchNow(), zoom,
     padding: pad,
     duration: fast ? 500 : 950, easing: t => t});
 }
@@ -1956,12 +1986,13 @@ function showJunc(m, d, limit, real) {
     $('jSign').className = /right/.test(m.icon) ? 'r' : '';
     $('jName').textContent = m.action + (m.road && !m.toward.length ? '　' + m.road : '');
     $('junc').classList.remove('hide'); document.body.classList.add('jon');
+    if (navigating && follow) camera(false);   // 分岐の図を出したら少し深く傾ける
     if (listOn) setList(false);
   }
   $('jDist').textContent = fmtDist(d);
   $('jBar').style.width = Math.max(0, Math.min(100, d / limit * 100)) + '%';
 }
-function hideJunc() { if (juncFor !== null) { juncFor = null; $('junc').classList.add('hide'); document.body.classList.remove('jon'); if (navigating && listPref && !listOn) setList(true); } }   // 図が消えたら一覧に戻す
+function hideJunc() { if (juncFor !== null) { juncFor = null; $('junc').classList.add('hide'); document.body.classList.remove('jon'); if (navigating && follow) camera(false); if (navigating && listPref && !listOn) setList(true); } }   // 図が消えたら一覧に戻す
 
 // 車線の表示：進んでいい車線を白く、矢印は車線の行き先
 function lanesHTML(lanes) {
