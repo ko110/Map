@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="カーナビ">
@@ -24,7 +24,7 @@
 }
 body.day{--bg:#e8edf3;--card:#ffffff;--card2:#f1f5f9;--ink:#0f172a;--sub:#64748b;--line:#e2e8f0;--acc:#0891b2;--shadow:0 8px 24px rgba(15,23,42,.18)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--bg);color:var(--ink);
   font:16px/1.4 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
 #map{position:fixed;inset:0}
 button{font:inherit;border:0;background:none;color:inherit;cursor:pointer}
@@ -89,7 +89,9 @@ svg{display:block}
 /* ===== 右側のボタン ===== */
 .fab{position:fixed;z-index:15;right:12px;width:54px;height:54px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center;color:var(--ink)}
 #modeBtn{bottom:calc(var(--bot) + 90px)}
-#zoomBox{position:fixed;z-index:15;right:12px;bottom:calc(var(--bot) + 156px);display:flex;flex-direction:column;background:var(--card);border-radius:27px;box-shadow:var(--shadow);overflow:hidden}
+#zoomBox{position:fixed;z-index:15;right:12px;bottom:calc(var(--bot) + 156px);display:flex;flex-direction:column;background:var(--card);border-radius:27px;box-shadow:var(--shadow)}
+#zoomBox button:first-of-type{border-radius:27px 27px 0 0}#zoomBox button:last-of-type{border-radius:0 0 27px 27px}
+#zoomBox .maplibregl-ctrl-scale{position:absolute;right:0;bottom:calc(100% + 8px);margin:0;box-shadow:var(--shadow)}
 #zoomBox button{width:54px;height:50px;display:grid;place-items:center;color:var(--ink);touch-action:manipulation}
 #zoomBox button+button{border-top:1px solid var(--line)}.maplibregl-ctrl-bottom-left{bottom:calc(var(--bot) + 6px);transition:bottom .2s}
 body.sheeton .maplibregl-ctrl-bottom-left{bottom:calc(var(--sheet,220px) + 4px)}
@@ -103,7 +105,7 @@ body.sheeton #modeBtn{bottom:calc(var(--sheet,220px) + 76px)}
 body.sheeton #locBtn{bottom:calc(var(--sheet,220px) + 12px)}
 body.nav #modeBtn{bottom:calc(var(--navbar,96px) + 76px)}
 body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
-#recenter{position:fixed;z-index:16;left:50%;transform:translateX(-50%);bottom:calc(var(--navbar,96px) + 14px);height:50px;padding:0 22px;border-radius:25px;background:var(--blue);color:#fff;font-weight:800;font-size:16px;box-shadow:var(--shadow);display:flex;align-items:center;gap:8px}
+#recenter{position:fixed;z-index:16;left:12px;bottom:calc(var(--navbar,96px) + 14px);height:50px;padding:0 22px;border-radius:25px;background:var(--blue);color:#fff;font-weight:800;font-size:16px;box-shadow:var(--shadow);display:flex;align-items:center;gap:8px}
 
 /* ===== ナビのバナー（上に固定・特大） ===== */
 #navTop{position:fixed;z-index:18;left:8px;right:8px;top:calc(var(--top) + 8px);display:flex;flex-direction:column;gap:8px}
@@ -202,7 +204,7 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 #volPanel .vhead{display:flex;justify-content:space-between;font-size:13px;color:var(--sub);margin:2px 2px 6px}
 #volPanel .vhead b{color:var(--ink)}
 #volRange{width:100%;height:32px;accent-color:var(--blue)}
-#spBox{position:fixed;z-index:15;left:12px;bottom:calc(var(--navbar,96px) + 44px);width:72px;height:72px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);border:3px solid var(--line);display:grid;place-items:center;align-content:center;color:var(--ink);line-height:1}
+#spBox{position:fixed;z-index:15;right:76px;bottom:calc(var(--navbar,96px) + 3px);width:72px;height:72px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);border:3px solid var(--line);display:grid;place-items:center;align-content:center;color:var(--ink);line-height:1}
 #spBox b{font-size:28px;font-weight:900;font-variant-numeric:tabular-nums}
 #spBox small{font-size:11px;color:var(--sub);margin-top:2px}
 #drBadge{position:absolute;left:16px;top:-30px;background:var(--warn);color:#111;font-size:13px;font-weight:800;border-radius:10px;padding:3px 10px}
@@ -231,11 +233,13 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 @media (orientation: landscape) and (max-height: 600px){
   #navTop{right:auto;width:min(340px,40vw);left:calc(env(safe-area-inset-left) + 8px)}
   /* 交差点の図は緑の帯の下に。左の列を縦いっぱいに使えるよう、下のバーは列の右側に */
-  #navTop{max-height:calc(100dvh - 16px)}
-  #junc .dia{height:clamp(90px,30vh,140px)}
+  #navTop{max-height:calc(100dvh - var(--navbar,80px) - 28px)}
+  #banner{flex:none}
+  #junc{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+  #junc .dia{flex:1 1 auto;height:auto;min-height:56px;max-height:150px}
   #junc .jf{display:none}                 /* 名前と距離は緑の帯と同じなので省く */
   body.jon #bThen{display:none}           /* 図を出している間は「その先」を省く */
-  #navbar{right:auto;left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);width:min(400px,calc(100vw - min(340px,40vw) - 110px));bottom:8px;border-radius:18px}
+  #navbar{right:auto;width:min(340px,40vw);left:calc(env(safe-area-inset-left) + 8px);bottom:8px;border-radius:18px}
   #search,.sheet{right:auto;width:min(400px,46vw);left:calc(env(safe-area-inset-left) + 8px)}
   .sheet{bottom:8px;border-radius:18px;max-height:calc(100dvh - 16px);overflow:auto}
   #bDist{font-size:40px}
@@ -243,11 +247,11 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   #modeBtn,body.nav #modeBtn,body.sheeton #modeBtn{bottom:76px}
   #locBtn,body.nav #locBtn,body.sheeton #locBtn{bottom:12px}
   #zoomBox,body.nav #zoomBox,body.sheeton #zoomBox{bottom:140px}
-  #recenter{left:auto;right:80px;transform:none;bottom:calc(var(--navbar,80px) + 16px)}
-  #spdPanel{bottom:calc(var(--navbar,80px) + 12px);right:calc(env(safe-area-inset-right) + 80px)}
-  #volPanel{bottom:calc(var(--navbar,80px) + 12px);right:calc(env(safe-area-inset-right) + 80px)}
+  #recenter{left:auto;right:156px;transform:none;bottom:12px}
+  #spdPanel{bottom:12px;left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);right:auto}
+  #volPanel{bottom:12px;left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);right:auto}
   body.nav .maplibregl-ctrl-bottom-left{bottom:calc(var(--navbar,80px) + 16px);left:calc(env(safe-area-inset-left) + min(340px,40vw) + 100px)}
-  #spBox{left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);bottom:calc(var(--navbar,80px) + 16px)}
+  #spBox{bottom:3px}
 }
 </style>
 </head>
@@ -367,8 +371,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 17;
-const APP_NEWS = ['地図を長押しすると、その地点を目的地に（出発地を選んでいるときは出発地に）', '交差点の図で、左折・右折なのに真っすぐに見えることがあったのを修正', '横向きのとき、交差点の図を緑の帯の下に表示'];
+const APP_VER = 18;
+const APP_NEWS = ['速度は「現在地」ボタンの左、縮尺は＋ボタンの上に', '横向き：時間・音声のバーを左の列の下に戻し、交差点の図は空いた高さに合わせる', '横向き → 縦向きに戻したあと、ボタンが反応しないことがあったのを修正'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -430,7 +434,8 @@ const map = new maplibregl.Map({
   attributionControl: {compact: true}, pitchWithRotate: true, dragRotate: true, maxPitch: 60,
 });
 document.body.classList.toggle('day', !dark);
-map.addControl(new maplibregl.ScaleControl({maxWidth: 110, unit: 'metric'}), 'bottom-left');   // 縮尺
+map.addControl(new maplibregl.ScaleControl({maxWidth: 100, unit: 'metric'}), 'bottom-left');   // 縮尺
+{ const sc = document.querySelector('.maplibregl-ctrl-scale'); if (sc) $('zoomBox').appendChild(sc); }   // ＋ボタンの上に移す
 
 // 運転中に見やすいよう、道路の色と太さ・背景を書き換える
 const PAL = {
@@ -1749,7 +1754,15 @@ function renderBanner(m, d, then, live) {
   } else $('bThen').classList.add('hide');
 }
 
-window.addEventListener('resize', () => { if (navigating) { document.documentElement.style.setProperty('--navbar', $('navbar').offsetHeight + 'px'); camera(true); } });
+// 画面の向きを変えたとき：iPhone はページが少しずれたまま残り、見た目とタップの位置が合わなくなることがあるので、位置を戻して測り直す
+function fixLayout() {
+  window.scrollTo(0, 0); document.documentElement.scrollTop = document.body.scrollTop = 0;
+  if (navigating) { document.documentElement.style.setProperty('--navbar', $('navbar').offsetHeight + 'px'); camera(true); }
+  try { map.resize(); } catch (e) {}
+}
+window.addEventListener('resize', fixLayout);
+window.addEventListener('orientationchange', () => { setTimeout(fixLayout, 100); setTimeout(fixLayout, 500); });
+if (window.visualViewport) visualViewport.addEventListener('resize', () => setTimeout(fixLayout, 50));
 }
 </script>
 </body>
