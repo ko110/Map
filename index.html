@@ -571,8 +571,8 @@ document.querySelectorAll('#modes button').forEach(b => {
 });
 
 // ===== 版と更新内容（開いたときに2秒ほど表示）=====
-const APP_VER = 26;
-const APP_NEWS = ['お店データへの問い合わせを1本ずつに（断られにくく）・予備サーバーへ自動で切り替え', '検索候補の下に「お店の検索：〇件／失敗（理由）」を表示', '版の番号を URL の番号にそろえました'];
+const APP_VER = 27;
+const APP_NEWS = ['支店名（ローソン 〇〇店）を OpenStreetMap 本体から取るように変更', '「近くのお店を探しています…」で止まる問題を修正'];
 {
   const el = $('news');
   el.innerHTML = `<b>v${APP_VER} を表示中</b><ul>${APP_NEWS.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
@@ -616,9 +616,10 @@ async function ovPump() {
   ovBusy = true;
   const {opts, resolve, reject} = ovQueue.shift();
   let lastRes = null, lastErr = null;
-  for (let k = 0; k < OV_SERVERS.length; k++) {
+  const tries = opts.tries || OV_SERVERS.length;
+  for (let k = 0; k < tries; k++) {
     const url = OV_SERVERS[(ovStart + k) % OV_SERVERS.length];
-    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 30000);
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), opts.timeout || 30000);
     try {
       const res = await fetch(url, {method: 'POST', body: opts.body, signal: ac.signal,
         headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}});
@@ -626,7 +627,7 @@ async function ovPump() {
       if (res.ok) { ovStart = (ovStart + k) % OV_SERVERS.length; ovLast = 'OK'; lastRes = res; break; }
       lastRes = res; ovLast = 'HTTP ' + res.status + (res.status === 429 ? '（混雑）' : res.status === 504 ? '（時間切れ）' : '');
     } catch (e) { clearTimeout(timer); lastErr = e; ovLast = e.name === 'AbortError' ? '時間切れ' : '通信エラー'; }
-    await new Promise(r => setTimeout(r, 800));            // 少し待ってから次のサーバーへ
+    if (k < tries - 1) await new Promise(r => setTimeout(r, 800));   // 少し待ってから次のサーバーへ
   }
   ovBusy = false;
   if (lastRes) resolve(lastRes); else reject(lastErr || new Error(ovLast));
@@ -884,7 +885,7 @@ async function suggest(q) {
   localSearch(q, c).then(r => { local = r; localMsg = r.length + '件'; render(); })
     .catch(e => { local = []; localMsg = '失敗（' + (e && e.message || ovLast || '不明') + '）'; render(); });
   try {
-    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lat=${c[0]}&lon=${c[1]}&bbox=122,20,154,46`;
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=15&lat=${c[0]}&lon=${c[1]}&bbox=122,20,154,46`;
     const j = await (await fetch(url)).json();
     geo = j.features.map(f => ({p: [f.geometry.coordinates[1], f.geometry.coordinates[0]], name: photonName(f.properties), sub: photonSub(f.properties),
       osm: f.properties.osm_id ? {type: {N: 'node', W: 'way', R: 'relation'}[f.properties.osm_type], id: f.properties.osm_id} : null,
@@ -903,9 +904,20 @@ async function addBranches(items) {
   ok.forEach(x => by[x.osm.type] && by[x.osm.type].push(x.osm.id));
   const q = Object.entries(by).filter(([, v]) => v.length).map(([k, v]) => `${k === 'relation' ? 'rel' : k}(id:${v.join(',')});`).join('');
   try {
-    const res = await ovFetch({prio: true, body: 'data=' + encodeURIComponent(`[out:json][timeout:10];(${q});out tags;`)});
-    if (!res.ok) return false;
-    const j = await res.json();
+    let elements = [];
+    try {
+      const lists = await Promise.all(Object.entries(by).filter(([, v]) => v.length).map(async ([k, v]) => {
+        const res = await fetch(`https://api.openstreetmap.org/api/0.6/${k}s.json?${k}s=${v.join(',')}`);
+        if (!res.ok) throw new Error(res.status);
+        return (await res.json()).elements || [];
+      }));
+      elements = lists.flat();
+    } catch (e) {
+      const res = await ovFetch({prio: true, tries: 1, timeout: 10000, body: 'data=' + encodeURIComponent(`[out:json][timeout:10];(${q});out tags;`)});
+      if (!res.ok) return false;
+      elements = (await res.json()).elements;
+    }
+    const j = {elements};
     let changed = false;
     for (const el of j.elements) {
       const x = ok.find(y => y.osm.id === el.id && y.osm.type === el.type);
@@ -972,8 +984,8 @@ async function localSearch(q, c) {
     if (e.length < 2) return [];
     body = `nwr["name"~"${e}",i](around:20000,${ll});nwr["branch"~"${e}",i](around:20000,${ll});`;
   }
-  const res = await ovFetch({prio: true,
-    body: 'data=' + encodeURIComponent(`[out:json][timeout:25];(${body});out center tags 80;`)});
+  const res = await ovFetch({prio: true, tries: 1, timeout: 12000,
+    body: 'data=' + encodeURIComponent(`[out:json][timeout:10];(${body});out center tags 80;`)});
   if (!res.ok) throw new Error('HTTP ' + res.status + (res.status === 429 ? ' 混雑' : res.status === 504 ? ' 時間切れ' : ''));
   const j = await res.json();
   const r = j.elements.map(el => localItem(el, catId)).filter(Boolean)
