@@ -571,8 +571,8 @@ document.querySelectorAll('#modes button').forEach(b => {
 });
 
 // ===== 版と更新内容（開いたときに2秒ほど表示）=====
-const APP_VER = 23;
-const APP_NEWS = ['検索の候補に支店名（ローソン 〇〇店など）を表示', 'お店の検索が時間切れになっていたのを修正'];
+const APP_VER = 26;
+const APP_NEWS = ['お店データへの問い合わせを1本ずつに（断られにくく）・予備サーバーへ自動で切り替え', '検索候補の下に「お店の検索：〇件／失敗（理由）」を表示', '版の番号を URL の番号にそろえました'];
 {
   const el = $('news');
   el.innerHTML = `<b>v${APP_VER} を表示中</b><ul>${APP_NEWS.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
@@ -599,6 +599,39 @@ async function checkUpdate() {
 setTimeout(checkUpdate, 3000);
 setInterval(checkUpdate, 5 * 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+
+// ===== お店データ（Overpass）への問い合わせ窓口 =====
+// 公開サーバーは同時にたくさん送ると断られる（429）ため、1本ずつ順番に送る。断られたら予備のサーバーへ
+const OV_SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+let ovQueue = [], ovBusy = false, ovStart = 0, ovLast = '';
+function ovFetch(opts) {
+  return new Promise((resolve, reject) => {
+    const job = {opts, resolve, reject};
+    if (opts.prio) ovQueue.unshift(job); else ovQueue.push(job);
+    ovPump();
+  });
+}
+async function ovPump() {
+  if (ovBusy || !ovQueue.length) return;
+  ovBusy = true;
+  const {opts, resolve, reject} = ovQueue.shift();
+  let lastRes = null, lastErr = null;
+  for (let k = 0; k < OV_SERVERS.length; k++) {
+    const url = OV_SERVERS[(ovStart + k) % OV_SERVERS.length];
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 30000);
+    try {
+      const res = await fetch(url, {method: 'POST', body: opts.body, signal: ac.signal,
+        headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}});
+      clearTimeout(timer);
+      if (res.ok) { ovStart = (ovStart + k) % OV_SERVERS.length; ovLast = 'OK'; lastRes = res; break; }
+      lastRes = res; ovLast = 'HTTP ' + res.status + (res.status === 429 ? '（混雑）' : res.status === 504 ? '（時間切れ）' : '');
+    } catch (e) { clearTimeout(timer); lastErr = e; ovLast = e.name === 'AbortError' ? '時間切れ' : '通信エラー'; }
+    await new Promise(r => setTimeout(r, 800));            // 少し待ってから次のサーバーへ
+  }
+  ovBusy = false;
+  if (lastRes) resolve(lastRes); else reject(lastErr || new Error(ovLast));
+  setTimeout(ovPump, 300);
+}
 
 // ===== 保存（お気に入り・履歴）：この端末のブラウザだけに保存 =====
 const store = {
@@ -839,16 +872,17 @@ const photonSub = pr => [pr.state, pr.county, pr.city, pr.district, pr.locality,
 async function suggest(q) {
   const seq = ++sugSeq;
   const c = me || [map.getCenter().lat, map.getCenter().lng];
-  let geo = [], local = null;
+  let geo = [], local = null, localMsg = '';
   const render = () => {
     if (seq !== sugSeq || $('q').value.trim() !== q) return;
     const loc = local || [];
     listItems = [...loc, ...geo.filter(g => !loc.some(x => hav(x.p, g.p) < 80))];
     const rows = listItems.map((x, i) => resRow(i, x.icon || PIN, x.icon ? 'cat' : '', x.name, x.sub, kmFrom(x.p), x.color));
-    showList(rows.length || local === null
-      ? rows.join('') + `<div class="hint">${local === null ? '近くのお店を探しています…' : 'Enter で詳しく検索'}</div>` : '<div class="hint">見つかりませんでした。Enter で詳しく検索</div>');
+    const st = local === null ? '近くのお店を探しています…' : `お店の検索：${esc(localMsg)}　／　Enter で詳しく検索`;
+    showList(rows.join('') + `<div class="hint">${rows.length || local === null ? '' : '見つかりませんでした。'}${st}</div>`);
   };
-  localSearch(q, c).then(r => { local = r; render(); }).catch(() => { local = []; render(); });
+  localSearch(q, c).then(r => { local = r; localMsg = r.length + '件'; render(); })
+    .catch(e => { local = []; localMsg = '失敗（' + (e && e.message || ovLast || '不明') + '）'; render(); });
   try {
     const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lat=${c[0]}&lon=${c[1]}&bbox=122,20,154,46`;
     const j = await (await fetch(url)).json();
@@ -869,7 +903,7 @@ async function addBranches(items) {
   ok.forEach(x => by[x.osm.type] && by[x.osm.type].push(x.osm.id));
   const q = Object.entries(by).filter(([, v]) => v.length).map(([k, v]) => `${k === 'relation' ? 'rel' : k}(id:${v.join(',')});`).join('');
   try {
-    const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(`[out:json][timeout:10];(${q});out tags;`)});
+    const res = await ovFetch({prio: true, body: 'data=' + encodeURIComponent(`[out:json][timeout:10];(${q});out tags;`)});
     if (!res.ok) return false;
     const j = await res.json();
     let changed = false;
@@ -938,9 +972,9 @@ async function localSearch(q, c) {
     if (e.length < 2) return [];
     body = `nwr["name"~"${e}",i](around:20000,${ll});nwr["branch"~"${e}",i](around:20000,${ll});`;
   }
-  const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST',
+  const res = await ovFetch({prio: true,
     body: 'data=' + encodeURIComponent(`[out:json][timeout:25];(${body});out center tags 80;`)});
-  if (!res.ok) throw new Error(res.status);
+  if (!res.ok) throw new Error('HTTP ' + res.status + (res.status === 429 ? ' 混雑' : res.status === 504 ? ' 時間切れ' : ''));
   const j = await res.json();
   const r = j.elements.map(el => localItem(el, catId)).filter(Boolean)
     .filter((x, i, arr) => arr.findIndex(y => y.name === x.name && hav(y.p, x.p) < 30) === i)
@@ -1022,7 +1056,7 @@ async function chainSearch(q, c) {
     parts.push(`nwr["branch"~"${alt}"]${nm}(around:60000,${c[0]},${c[1]});`, `nwr["name"~"${alt}"]${bd}(around:60000,${c[0]},${c[1]});`);
     if (anchor) parts.push(`nwr${nm}(around:3000,${anchor[0]},${anchor[1]});`, `nwr${bd}(around:3000,${anchor[0]},${anchor[1]});`);
   } else parts.push(`nwr${nm}(around:10000,${c[0]},${c[1]});`, `nwr${bd}(around:10000,${c[0]},${c[1]});`);
-  const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST',
+  const res = await ovFetch({prio: true,
     body: 'data=' + encodeURIComponent(`[out:json][timeout:25];(${parts.join('')});out center tags 60;`)});
   if (!res.ok) return [];
   const j = await res.json();
@@ -1099,7 +1133,7 @@ async function loadPois() {
     const chip = document.querySelector(`.chip[data-c="${cat.id}"]`);
     chip.classList.add('busy');
     try {
-      const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(q)});
+      const res = await ovFetch({ body: 'data=' + encodeURIComponent(q)});
       if (!res.ok) throw new Error(res.status);
       const j = await res.json();
       for (const el of j.elements) {
@@ -1376,7 +1410,7 @@ async function findParking() {
   const d0 = dest.p;
   const q = `[out:json][timeout:15];nwr["amenity"="parking"]["access"!~"private|no"](around:700,${d0[0]},${d0[1]});out center tags 60;`;
   try {
-    const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(q)});
+    const res = await ovFetch({ body: 'data=' + encodeURIComponent(q)});
     if (!res.ok) throw new Error(res.status);
     const j = await res.json();
     if (!dest || dest.p.join(',') !== key) return;
@@ -1414,7 +1448,7 @@ async function enrichNames(rt) {
   const parts = tgt.map(s => `node(around:35,${s.loc[1].toFixed(6)},${s.loc[0].toFixed(6)})["name"]["highway"="traffic_signals"];` +
     `node(around:35,${s.loc[1].toFixed(6)},${s.loc[0].toFixed(6)})["name"]["junction"];`).join('');
   try {
-    const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(`[out:json][timeout:20];(${parts});out;`)});
+    const res = await ovFetch({ body: 'data=' + encodeURIComponent(`[out:json][timeout:20];(${parts});out;`)});
     if (!res.ok) throw new Error(res.status);
     const j = await res.json();
     const nodes = j.elements.filter(e => e.lat != null && e.tags && e.tags.name);
@@ -1445,7 +1479,7 @@ async function enrichHighway(rt) {
   const line = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map(p => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(',');
   const q = `[out:json][timeout:25];(node["highway"="motorway_junction"](around:40,${line});nwr["highway"~"^(services|rest_area)$"](around:300,${line}););out center tags;`;
   try {
-    const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(q)});
+    const res = await ovFetch({ body: 'data=' + encodeURIComponent(q)});
     if (!res.ok) throw new Error(res.status);
     const j = await res.json();
     const juncs = [], sapa = new Map();
@@ -2123,7 +2157,7 @@ async function enrichCrossings(rt) {
   const step = Math.ceil(pts.length / 600);
   const line = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map(p => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(',');
   try {
-    const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST',
+    const res = await ovFetch({
       body: 'data=' + encodeURIComponent(`[out:json][timeout:25];(node["railway"="level_crossing"](around:20,${line});node["highway"="stop"](around:15,${line}););out;`)});
     if (!res.ok) return;
     const j = await res.json();
@@ -2292,7 +2326,7 @@ $('alongChips').onclick = async e => {
   const line = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map(p => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(',');
   $('alongList').innerHTML = '<li><span class="tx" style="color:var(--sub)">探しています…</span></li>';
   try {
-    const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST',
+    const res = await ovFetch({
       body: 'data=' + encodeURIComponent(`[out:json][timeout:25];${a.q}(around:250,${line});out center tags 200;`)});
     if (!res.ok) throw new Error(res.status);
     const j = await res.json();
