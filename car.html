@@ -53,6 +53,16 @@ svg{display:block}
 /* ===== 下から出るパネル ===== */
 .sheet{position:fixed;z-index:20;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;box-shadow:var(--shadow);padding:14px 18px calc(var(--bot) + 16px)}
 .sheet h2{margin:0;font-size:21px;line-height:1.25}
+.fromRow{display:flex;align-items:center;gap:8px;min-height:34px}
+.fromRow .dot{flex:none;width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
+.fromRow .dot.g{background:var(--go)}.fromRow .dot.r{background:var(--hot)}
+.fromRow .lab{flex:none;font-size:12px;color:var(--sub);width:28px}
+.fromRow b{flex:1;min-width:0;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fromRow h2{flex:1;min-width:0}
+.fromRow button{flex:none;height:32px;padding:0 12px;border-radius:16px;background:var(--card2);color:var(--acc);font-weight:800;font-size:13px}
+#pickHint{margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--go);color:#fff;border-radius:14px;padding:8px 8px 8px 14px;font-weight:800;font-size:14px;box-shadow:var(--shadow)}
+#pickHint button{height:32px;padding:0 12px;border-radius:16px;background:rgba(0,0,0,.25);color:#fff;font-weight:800}
+.pin.from svg path{fill:#10b981}
 .sheet .sub{color:var(--sub);font-size:14px;margin-top:2px}
 .big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:10px}
 .big b{font-size:30px;color:var(--go)}
@@ -229,6 +239,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
     <input id="q" type="search" enterkeyhint="search" placeholder="住所・地名・お店を検索" autocomplete="off">
     <button type="button" id="clearQ" class="hide" aria-label="クリア"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </form>
+  <div id="pickHint" class="hide"><span>出発地を検索してください</span><button id="pickCancel">キャンセル</button></div>
   <div id="results" class="hide"></div>
 </div>
 
@@ -244,7 +255,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 
 <!-- ルートの確認 -->
 <div id="routeSheet" class="sheet hide">
-  <h2 id="rtName"></h2>
+  <div class="fromRow"><span class="dot g"></span><span class="lab">出発</span><b id="fromName">現在地</b><button id="fromReset" class="hide">現在地に戻す</button><button id="fromBtn">変更</button></div>
+  <div class="fromRow"><span class="dot r"></span><span class="lab">到着</span><h2 id="rtName"></h2></div>
   <div id="alts"></div>
   <div class="big" id="rtInfo"></div>
   <div class="opts">
@@ -332,8 +344,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 14;
-const APP_NEWS = ['一般道で曲がる交差点に近づくと地図を拡大＋交差点の図を表示（曲がり終えたら元に戻る）', '「試す」の倍速をボタンから選べるように（×1〜×16）'];
+const APP_VER = 15;
+const APP_NEWS = ['出発地を指定してルート検索（ルート画面の「出発」の「変更」）', '指定した出発地からも「試す」で試走できる', '案内開始で出発地から離れているときは、着くまで「出発地へ向かってください」を表示'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -614,6 +626,7 @@ $('results').onclick = e => {
   const b = e.target.closest('[data-i]'); if (!b) return;
   const x = items[+b.dataset.i];
   showList(''); $('q').blur();
+  if (pickFrom) { pickMode(false); setOrigin(x); planRoute(dest); return; }   // 出発地を選んでいるとき
   showPlace(x);
 };
 map.on('click', () => showList(''));
@@ -644,6 +657,31 @@ $('plRoute').onclick = () => place && planRoute(place);
 
 // ===== ルート検索：Valhalla（方面・出口名）→ だめなら OSRM =====
 let route = null, dest = null, lastReq = 0;
+function waitBanner() {   // 指定した出発地に向かっているあいだのバナー
+  hideJunc();
+  renderBanner({icon: 'start', action: '出発地へ', num: [], name: [origin.name], branch: [], toward: []}, 0, null, false);
+  const dt = me ? fmtDist(hav(me, route.coords[0])).split(' ') : ['', ''];
+  $('bDist').innerHTML = `${esc(dt[0])}<small>${esc(dt[1] || '')}</small>`;
+  $('nTime').textContent = fmtTime(route.time); $('nSub').textContent = `出発地から ${fmtDist(route.dist)}`; $('nRoad').textContent = '';
+}
+let origin = null, originPin = null, pickFrom = false, waitJoin = false;   // 出発地（null なら現在地）
+function setOrigin(x) {
+  origin = x;
+  if (originPin) { originPin.remove(); originPin = null; }
+  if (x) { const el = pinEl(); el.classList.add('from'); originPin = new maplibregl.Marker({element: el, anchor: 'bottom'}).setLngLat(x.p).addTo(map); }
+  $('fromName').textContent = x ? x.name : '現在地';
+  $('fromReset').classList.toggle('hide', !x);
+}
+function pickMode(on) {
+  pickFrom = on;
+  $('pickHint').classList.toggle('hide', !on);
+  $('q').placeholder = on ? '出発地を検索' : '住所・地名・お店を検索';
+  $('q').value = ''; $('clearQ').classList.add('hide'); showList('');
+  if (on) { openSheet(null); $('q').focus(); } else { $('q').blur(); if (dest) openSheet('routeSheet'); }
+}
+$('fromBtn').onclick = () => pickMode(true);
+$('pickCancel').onclick = () => pickMode(false);
+$('fromReset').onclick = () => { setOrigin(null); if (dest) planRoute(dest); };
 const ETA_CITY = 1, ETA_HW = 1;   // 所要時間の補正：いまは使わない（渋滞なしの時間）。案内中は実際の進み具合で補正する
 function decode6(str) {
   const out = []; let i = 0, lat = 0, lon = 0;
@@ -728,8 +766,9 @@ async function fetchOSRM(from, to, alts) {
 let routes = [];
 async function planRoute(target) {
   dest = target;
-  if (!me) toast('現在地が取れていないため、地図の中心から出発します', 4000);
-  const from = me || map.getCenter().toArray();
+  const useOrigin = origin && !navigating;    // 案内中の探し直しは、いまいる所から
+  if (!me && !useOrigin) toast('現在地が取れていないため、地図の中心から出発します', 4000);
+  const from = useOrigin ? origin.p : me || map.getCenter().toArray();
   await rateWait();
   if (!navigating) {
     $('rtName').textContent = target.name;
@@ -795,7 +834,7 @@ renderOpt();
   if (dest) planRoute(dest);
 });
 $('rtClose').onclick = () => {
-  openSheet(null); route = null; dest = null; routes = [];
+  openSheet(null); route = null; dest = null; routes = []; setOrigin(null); waitJoin = false;
   if (destPin) { destPin.remove(); destPin = null; }
   if (map.getSource('route')) { map.getSource('route').setData(lineGeo([])); map.getSource('ahead').setData(lineGeo([])); map.getSource('alts').setData(lineGeo([])); }
 };
@@ -1264,7 +1303,8 @@ document.addEventListener('visibilitychange', () => { if (navigating && document
 let simTimer = null, simDist = 0, offCount = 0, lastReroute = 0, simMul = 1;
 function startNav(sim) {
   if (!route) return;
-  if (!me && !sim) { toast('現在地が取れていません。「試す」で動作確認できます'); return; }
+  if (!me && !sim && !origin) { toast('現在地が取れていません。「試す」で動作確認できます'); return; }
+  waitJoin = !sim && !!origin && (!me || hav(me, route.coords[0]) > 300);   // 指定した出発地から離れている
   navigating = true; spoken = {}; offCount = 0; zoomAdj = 0; lastMan = null; restT0 = Date.now();
   document.body.classList.add('nav');
   openSheet(null);
@@ -1275,6 +1315,7 @@ function startNav(sim) {
   keepAwake(true); prepAudio();
   setFollow(true);
   announce(null, ['start'], false, '案内を開始します');
+  if (waitJoin) waitBanner();
   if (sound === 'voice') setTimeout(() => { if (navigating) toast(hasFiles() ? '音声：音声ファイルで案内中' : piper ? '音声：ブラウザ内の音声合成で案内中' : piperLoading && !piperFailed ? '音声データを準備中です。それまではチャイムで案内します' : '音声：チャイムで案内中', 3500); }, 8000);
   $('speedBtn').classList.toggle('hide', !sim);
   if (sim) {
@@ -1371,6 +1412,11 @@ function onMove() {
   const ahead = [pointAt(s.along), ...route.coords.slice(s.seg + 1)];
   if (map.getSource('ahead')) map.getSource('ahead').setData(lineGeo(ahead));
 
+  // 指定した出発地に向かっているあいだは、探し直さずに出発地までの距離を出す
+  if (waitJoin) {
+    if (s.dist > 50) { waitBanner(); return; }
+    waitJoin = false; announce(null, ['start'], false, '案内を開始します');
+  }
   // ルートから外れたら探し直す（3回続けて50m以上・5秒に1回まで）
   if (s.dist > 50 && !simTimer) {
     if (++offCount >= 3 && Date.now() - lastReroute > 5000) {
