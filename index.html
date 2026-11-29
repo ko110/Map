@@ -304,6 +304,11 @@ body.nav .leaflet-control-attribution,body.sheet .leaflet-control-attribution{di
 #spNowBox.over small{color:#fff}
 #spLim{width:52px;height:52px;border-radius:50%;background:#fff;border:6px solid #d32f2f;display:grid;place-items:center;font-size:20px;font-weight:800;color:#1849a9;box-shadow:var(--shadow)}
 
+/* 起動時のお知らせ（版と更新内容） */
+#news{position:fixed;z-index:1300;left:50%;top:40%;transform:translate(-50%,-50%);width:min(320px,calc(100% - 48px));background:var(--card);color:var(--ink);border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.3);padding:16px 18px;transition:opacity .35s,transform .35s}
+#news.out{opacity:0;transform:translate(-50%,-56%)}
+#news b{display:block;font-size:13px;color:var(--blue);margin-bottom:4px}
+#news ul{margin:0;padding-left:1.2em;font-size:15px;line-height:1.5}
 /* 拡大・縮小ボタン */
 #zoomBox{position:fixed;z-index:999;right:12px;bottom:calc(var(--bot) + 144px);display:flex;flex-direction:column;background:var(--card);border-radius:24px;box-shadow:var(--shadow);overflow:hidden;transition:bottom .25s}
 #zoomBox button{width:48px;height:46px;display:grid;place-items:center;color:var(--ink)}
@@ -493,6 +498,7 @@ body.sheet #styleBtn,body.nav #styleBtn{display:none}
   <p class="note">到着時刻は渋滞を含まない目安です</p>
 </div>
 
+<div id="news" class="hide" role="status"></div>
 <div id="toast" class="off"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -525,6 +531,18 @@ const MODEICON = {
 document.querySelectorAll('#modes button').forEach(b => {
   b.innerHTML = MODEICON[b.dataset.m] + esc(b.textContent);
 });
+
+// ===== 版と更新内容（開いたときに2秒ほど表示）=====
+const APP_VER = 17;
+const APP_NEWS = ['到着時間を実際に近く補正（一般道×2・高速×1.15）', '開いたときに版と更新内容を表示'];
+{
+  const el = $('news');
+  el.innerHTML = `<b>v${APP_VER} を表示中</b><ul>${APP_NEWS.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  el.classList.remove('hide');
+  const close = () => { el.classList.add('out'); setTimeout(() => el.classList.add('hide'), 400); };
+  el.onclick = close;
+  setTimeout(close, 2200);
+}
 
 // ===== 保存（お気に入り・履歴）：この端末のブラウザだけに保存 =====
 const store = {
@@ -1066,6 +1084,7 @@ async function calcRoute(fit) {
   selectRoute(0, fit);
   findParking();
 }
+const ETA_CITY = 2.0, ETA_HW = 1.15;   // 所要時間の補正倍率（一般道・高速）
 function buildRoute(r) {
   const coords = r.geometry.coordinates.map(c => [c[1], c[0]]);
   const cum = [0];
@@ -1083,7 +1102,22 @@ function buildRoute(r) {
   }));
   const scale = cum[cum.length-1] / (acc || 1);
   steps.forEach(s => s.at *= scale);
-  return {coords, cum, cumT, steps, distance: r.distance, duration: r.duration, sapa: [], toll: steps.some(s => s.toll),
+  // 所要時間の補正：ルート検索の時間は信号待ち・渋滞を含まないので、車は一般道 ×2.0・高速 ×1.15 にする
+  let duration = r.duration;
+  if (mode === 'car') {
+    const facAt = d => { let st = steps[0]; for (const x of steps) { if (x.at <= d) st = x; else break; } return st && st.hw ? ETA_HW : ETA_CITY; };
+    if (cumT) {
+      const t2 = [0];
+      for (let i = 0; i < cumT.length - 1; i++) t2.push(t2[i] + (cumT[i+1] - cumT[i]) * facAt(cum[i]));
+      cumT = t2; duration = t2[t2.length - 1];
+    } else {
+      const total = cum[cum.length-1] || 1;
+      let w = 0;
+      steps.forEach((x, i) => { const len = (steps[i+1] ? steps[i+1].at : total) - x.at; w += len * (x.hw ? ETA_HW : ETA_CITY); });
+      duration = r.duration * w / total;
+    }
+  }
+  return {coords, cum, cumT, steps, distance: r.distance, duration, sapa: [], toll: steps.some(s => s.toll),
     maxs: mx.length === coords.length - 1 ? mx : null, viaDone: 0};
 }
 function selectRoute(i, fit) {
