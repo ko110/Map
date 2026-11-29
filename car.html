@@ -240,12 +240,12 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 .srow span{font-weight:800;font-size:15px}
 .srow small,.snote{display:block;font-size:11px;color:var(--sub);font-weight:500;margin-top:2px}
 .sh{font-weight:800;font-size:15px;margin:12px 0 8px}
-.sw{position:relative;flex:none;width:52px;height:30px}
-.sw input{opacity:0;width:0;height:0;position:absolute}
-.sw i{position:absolute;inset:0;border-radius:15px;background:var(--line);transition:.2s}
-.sw i::after{content:'';position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:.2s}
-.sw input:checked+i{background:var(--blue)}
-.sw input:checked+i::after{left:25px}
+.tg{position:relative;flex:none;width:52px;height:30px}
+.tg input{opacity:0;width:0;height:0;position:absolute}
+.tg i{position:absolute;inset:0;border-radius:15px;background:var(--line);transition:.2s}
+.tg i::after{content:'';position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:.2s}
+.tg input:checked+i{background:var(--blue)}
+.tg input:checked+i::after{left:25px}
 .seg{display:flex;gap:4px;background:var(--card2);border-radius:12px;padding:3px}
 .seg button{min-width:54px;height:34px;border-radius:9px;color:var(--ink);font-weight:800;font-size:14px;flex:1}
 .seg button.on{background:var(--blue);color:#fff}
@@ -438,7 +438,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 </div>
 <div id="setPanel" class="hide"><div class="setc">
   <div class="seth"><b>設定</b><button id="setClose" aria-label="閉じる">✕</button></div>
-  <div class="srow"><span>3D傾き<small>ON：普段は浅く、分岐の図のときだけ深く</small></span><label class="sw"><input type="checkbox" id="sTilt"><i></i></label></div>
+  <div class="srow"><span>3D傾き<small>ON：普段は浅く、分岐の図のときだけ深く</small></span><label class="tg"><input type="checkbox" id="sTilt"><i></i></label></div>
   <div class="srow"><span>画面</span><div class="seg" id="sMode"><button data-v="day">昼</button><button data-v="night">夜</button></div></div>
   <div class="sh">車のアイコン</div>
   <div class="icons" id="sIcon"></div>
@@ -448,7 +448,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="seg wide" id="sG"><button data-v="off">OFF</button><button data-v="sensor">センサー</button><button data-v="gps">GPS</button></div>
   <small class="snote" id="sGnote"></small>
   <button class="btn sec zero hide" id="gZero">ゼロ合わせ（停車中にホルダーに固定して押す）</button>
-  <div class="srow"><span>オービス検知（固定式）<small>地図データに登録がある所だけ・参考程度</small></span><label class="sw"><input type="checkbox" id="sOrbis"><i></i></label></div>
+  <div class="srow"><span>オービス検知（固定式）<small>地図データに登録がある所だけ・参考程度</small></span><label class="tg"><input type="checkbox" id="sOrbis"><i></i></label></div>
 </div></div>
 <div id="gBox" class="hide"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" class="g0"/><circle cx="50" cy="50" r="30.7" class="g1"/><circle cx="50" cy="50" r="15.3" class="g1"/><path d="M50 4v92M4 50h92" class="g1"/><circle id="gDot" cx="50" cy="50" r="7"/></svg><b id="gVal">0.00</b></div>
 <div id="spdPanel" class="hide"></div>
@@ -490,8 +490,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 36;
-const APP_NEWS = ['設定ボタン（歯車）を追加：3D傾き・昼夜・車のアイコン・アイコンの色・Gインジケーター・オービス検知', 'Gインジケーター：センサー方式と GPS 方式を切り替え', 'オービス検知：ルート沿いの固定式を地図・一覧に表示して手前で音声'];
+const APP_VER = 37;
+const APP_NEWS = ['ルート画面の「高速道路を使わない」などが縦書きになっていたのを修正', '設定ボタン：3D・昼夜・車のアイコンと色・Gインジケーター・オービス検知'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
