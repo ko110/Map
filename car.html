@@ -440,6 +440,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="seth"><b>設定</b><button id="setClose" aria-label="閉じる">✕</button></div>
   <div class="srow"><span>3D傾き<small>ON：普段は浅く、分岐の図のときだけ深く</small></span><label class="tg"><input type="checkbox" id="sTilt"><i></i></label></div>
   <div class="srow"><span>地図の向き</span><div class="seg" id="sNorth"><button data-v="head">進行方向が上</button><button data-v="north">北が上</button></div></div>
+  <div class="srow"><span>画面を暗くしない<small>案内していないときも（バッテリーは減りやすくなります）</small></span><label class="tg"><input type="checkbox" id="sAwake"><i></i></label></div>
   <div class="srow"><span>画面</span><div class="seg" id="sMode"><button data-v="day">昼</button><button data-v="night">夜</button></div></div>
   <div class="sh">車のアイコン</div>
   <div class="icons" id="sIcon"></div>
@@ -491,8 +492,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 39;
-const APP_NEWS = ['設定に「地図の向き」：進行方向が上／北が上', '緑の帯の一覧の時間にも進み具合の補正'];
+const APP_VER = 40;
+const APP_NEWS = ['案内していないときも、現在地ボタンで現在地を追いかける（設定の「地図の向き」に合わせて回る。指で動かすと止まる）', '設定に「画面を暗くしない」（案内していないときも。最初は ON）', '設定に「地図の向き」'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -701,7 +702,7 @@ function setMe(p, hd, spd) {
   if (navigating) gFromGps();
   $('spNow').textContent = Math.round(speed * 3.6 * (simTimer ? simMul : 1));   // 時速（試すときは倍速ぶんも）
   if (!meOnMap) { meMarker.addTo(map); meOnMap = true; if (!navigating) map.jumpTo({center: me, zoom: 15}); }
-  if (navigating) onMove();
+  if (navigating) onMove(); else cruiseCam(false);
 }
 function startWatch() {
   if (!navigator.geolocation) { toast('この端末は位置情報に対応していません'); return; }
@@ -729,8 +730,16 @@ startWatch();
 $('locBtn').onclick = () => {
   if (!me) { startWatch(); toast('現在地を取得中…'); return; }
   setFollow(true);
-  if (!navigating) map.easeTo({center: me, zoom: Math.max(map.getZoom(), 15), bearing: 0, pitch: 0, duration: 600});
+  if (!navigating) { cruiseCam(true, Math.max(map.getZoom(), 15)); toast(northUp ? '現在地を追いかけます（北が上）' : '現在地を追いかけます（進行方向が上）', 1500); }
 };
+// 案内していないときの追いかけ：地図を指で動かすと止まる。現在地ボタンでまた追いかける
+function cruiseCam(fast, z) {
+  if (!me || !follow || navigating) return;
+  if (document.body.classList.contains('sheeton') || document.body.classList.contains('reson') || pickFrom || !$('poiCard').classList.contains('hide')) return;   // 場所やルートを見ているときは動かさない
+  const H = window.innerHeight, moving = speed >= SLOW;
+  map.easeTo({center: shown || me, bearing: northUp ? 0 : heading, pitch: tilt3d ? 28 : 0, zoom: z || map.getZoom(),
+    padding: {top: northUp ? 0 : H * 0.25, bottom: 0, left: 0, right: 0}, duration: fast ? 500 : moving ? 950 : 600, easing: t => t});
+}
 
 // スワイプしたら追従を止めて「現在地に戻る」を出す
 function setFollow(v) {
@@ -738,7 +747,7 @@ function setFollow(v) {
   $('recenter').classList.toggle('hide', v || !navigating);
   if (v && navigating) camera(true);
 }
-['dragstart', 'rotatestart', 'pitchstart', 'zoomstart'].forEach(ev => map.on(ev, e => { if (e.originalEvent && navigating) setFollow(false); }));
+['dragstart', 'rotatestart', 'pitchstart', 'zoomstart'].forEach(ev => map.on(ev, e => { if (e.originalEvent) setFollow(false); }));   // 指で動かしたら追いかけを止める
 $('recenter').onclick = () => setFollow(true);
 
 // ===== 検索：①国土地理院（住所・地名）②Photon（お店・施設。支店名も付ける） =====
@@ -1924,11 +1933,16 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('touchend', () => { if (actx && actx.state !== 'running') actx.resume(); }, {passive: true});
 async function keepAwake(on) {
   try {
-    if (on && 'wakeLock' in navigator) { wakeLock = await navigator.wakeLock.request('screen'); }
+    if (on && 'wakeLock' in navigator) { if (wakeLock && !wakeLock.released) return; wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener && wakeLock.addEventListener('release', () => { wakeLock = null; }); }
     else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
   } catch (e) {}
 }
-document.addEventListener('visibilitychange', () => { if (navigating && document.visibilityState === 'visible') keepAwake(true); });
+let awakeAlways = store.get('awake', true);   // 地図を見ているだけのときも画面を暗くしない
+const wantAwake = () => navigating || awakeAlways;
+document.addEventListener('visibilitychange', () => { if (wantAwake() && document.visibilityState === 'visible') keepAwake(true); });
+// iPhone は画面を触ったあとでないと許可されないことがあるので、最初のタッチでも頼む
+document.addEventListener('pointerdown', () => { if (wantAwake() && !wakeLock) keepAwake(true); }, {passive: true});
+if (awakeAlways) keepAwake(true);
 
 // ===== 案内 =====
 let simTimer = null, simDist = 0, offCount = 0, lastReroute = 0, simMul = 1;
@@ -1964,8 +1978,8 @@ function stopNav() {
   clearInterval(simTimer); simTimer = null; dr = null; $('drBadge').classList.add('hide');
   document.body.classList.remove('nav');
   $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide'); hideJunc(); setList(false); $('recenter').classList.add('hide'); $('speedBtn').classList.add('hide'); $('spBox').classList.add('hide'); $('gBox').classList.add('hide'); volPanel(false); spdPanel(false); turnZoom = 0;
-  keepAwake(false);
-  map.easeTo({pitch: 0, bearing: 0, duration: 600});
+  if (!awakeAlways) keepAwake(false);
+  map.easeTo({pitch: 0, bearing: northUp ? 0 : heading, duration: 600});
 }
 const SIM_SPEEDS = [1, 2, 4, 8, 10, 16, 50, 100];
 $('spdPanel').innerHTML = SIM_SPEEDS.map(v => `<button data-x="${v}">×${v}</button>`).join('');
@@ -2178,6 +2192,8 @@ function setList(on) {
 }
 let listPref = !!store.get('listPref', false);   // 一覧で見るか（タップで切り替え・覚えておく）
 $('setBtn').onclick = () => { volPanel(false); spdPanel(false); renderMode(); renderTilt(); renderG(); $('setPanel').classList.remove('hide'); };
+$('sAwake').checked = awakeAlways;
+$('sAwake').onchange = () => { awakeAlways = $('sAwake').checked; store.set('awake', awakeAlways); keepAwake(wantAwake()); toast(awakeAlways ? '画面を暗くしません' : '案内中だけ画面を暗くしません', 1800); };
 $('setClose').onclick = () => $('setPanel').classList.add('hide');
 $('setPanel').onclick = e => { if (e.target === $('setPanel')) $('setPanel').classList.add('hide'); };
 
