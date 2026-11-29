@@ -230,8 +230,12 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 /* 横向き：バナーとバーを左にまとめる */
 @media (orientation: landscape) and (max-height: 600px){
   #navTop{right:auto;width:min(340px,40vw);left:calc(env(safe-area-inset-left) + 8px)}
-  #junc{position:fixed;right:calc(env(safe-area-inset-right) + 80px);top:8px;width:min(320px,34vw)}
-  #navbar{right:auto;width:min(340px,40vw);left:calc(env(safe-area-inset-left) + 8px);bottom:8px;border-radius:18px}
+  /* 交差点の図は緑の帯の下に。左の列を縦いっぱいに使えるよう、下のバーは列の右側に */
+  #navTop{max-height:calc(100dvh - 16px)}
+  #junc .dia{height:clamp(90px,30vh,140px)}
+  #junc .jf{display:none}                 /* 名前と距離は緑の帯と同じなので省く */
+  body.jon #bThen{display:none}           /* 図を出している間は「その先」を省く */
+  #navbar{right:auto;left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);width:min(400px,calc(100vw - min(340px,40vw) - 110px));bottom:8px;border-radius:18px}
   #search,.sheet{right:auto;width:min(400px,46vw);left:calc(env(safe-area-inset-left) + 8px)}
   .sheet{bottom:8px;border-radius:18px;max-height:calc(100dvh - 16px);overflow:auto}
   #bDist{font-size:40px}
@@ -239,11 +243,11 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   #modeBtn,body.nav #modeBtn,body.sheeton #modeBtn{bottom:76px}
   #locBtn,body.nav #locBtn,body.sheeton #locBtn{bottom:12px}
   #zoomBox,body.nav #zoomBox,body.sheeton #zoomBox{bottom:140px}
-  #recenter{left:auto;right:80px;transform:none;bottom:12px}
-  #spdPanel{bottom:12px;right:calc(env(safe-area-inset-right) + 80px)}
-  #volPanel{bottom:12px;right:calc(env(safe-area-inset-right) + 80px)}
-  body.nav .maplibregl-ctrl-bottom-left{bottom:12px;left:calc(env(safe-area-inset-left) + min(340px,40vw) + 100px)}
-  #spBox{left:calc(env(safe-area-inset-left) + min(340px,40vw) + 20px);bottom:12px}
+  #recenter{left:auto;right:80px;transform:none;bottom:calc(var(--navbar,80px) + 16px)}
+  #spdPanel{bottom:calc(var(--navbar,80px) + 12px);right:calc(env(safe-area-inset-right) + 80px)}
+  #volPanel{bottom:calc(var(--navbar,80px) + 12px);right:calc(env(safe-area-inset-right) + 80px)}
+  body.nav .maplibregl-ctrl-bottom-left{bottom:calc(var(--navbar,80px) + 16px);left:calc(env(safe-area-inset-left) + min(340px,40vw) + 100px)}
+  #spBox{left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);bottom:calc(var(--navbar,80px) + 16px)}
 }
 </style>
 </head>
@@ -363,8 +367,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 16;
-const APP_NEWS = ['ルート画面を上に引っ張ると、曲がる所の一覧（もう一度下に引っ張ると戻る）', '地図の左下に縮尺を表示', '目的地に着いたら自動で案内を終了'];
+const APP_VER = 17;
+const APP_NEWS = ['地図を長押しすると、その地点を目的地に（出発地を選んでいるときは出発地に）', '交差点の図で、左折・右折なのに真っすぐに見えることがあったのを修正', '横向きのとき、交差点の図を緑の帯の下に表示'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -650,6 +654,50 @@ $('results').onclick = e => {
   showPlace(x);
 };
 map.on('click', () => showList(''));
+// 地図を長押し（0.6秒）→ その地点を目的地に。出発地を選んでいるときは出発地に
+{ let lpT = null, lp0 = null;
+  const box = $('map');
+  const cancel = () => { clearTimeout(lpT); lpT = null; };
+  box.addEventListener('touchstart', e => {
+    cancel();
+    if (navigating || e.touches.length !== 1) return;
+    const t = e.touches[0]; lp0 = [t.clientX, t.clientY];
+    lpT = setTimeout(() => { lpT = null; longPress(lp0); }, 600);
+  }, {passive: true});
+  box.addEventListener('touchmove', e => { if (lpT && (e.touches.length !== 1 || Math.hypot(e.touches[0].clientX - lp0[0], e.touches[0].clientY - lp0[1]) > 10)) cancel(); }, {passive: true});
+  box.addEventListener('touchend', cancel, {passive: true});
+  box.addEventListener('touchcancel', cancel, {passive: true});
+  box.addEventListener('contextmenu', e => { e.preventDefault(); if (!navigating && !lpT) longPress([e.clientX, e.clientY]); });   // パソコンでは右クリック
+}
+async function longPress(xy) {
+  const r = $('map').getBoundingClientRect(), ll = map.unproject([xy[0] - r.left, xy[1] - r.top]);
+  const x = {name: '指定した地点', sub: '', p: [+ll.lng.toFixed(6), +ll.lat.toFixed(6)]};
+  try { navigator.vibrate && navigator.vibrate(15); } catch (e) {}
+  if (pickFrom) { pickMode(false); setOrigin(x); planRoute(dest); }
+  else showPlace(x);
+  // 住所を調べて名前に（国土地理院 → だめなら Photon）
+  const name = await whereIs(x.p);
+  if (!name) return;
+  x.name = name;
+  if (place === x) { $('plName').textContent = name; }
+  if (origin === x) $('fromName').textContent = name;
+  if (dest === x || (dest && dest.p === x.p)) $('rtName').textContent = name;
+}
+async function whereIs(p) {
+  try {
+    const j = await (await fetch(`https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lat=${p[1]}&lon=${p[0]}`)).json();
+    const r = j && j.results;
+    if (r && r.lv01Nm && r.lv01Nm !== '－') return (MUNI[r.muniCd] || '') + r.lv01Nm;
+  } catch (e) {}
+  try {
+    const j = await (await fetch(`https://photon.komoot.io/reverse?lon=${p[0]}&lat=${p[1]}&lang=default`)).json();
+    const t = ((j.features || [])[0] || {}).properties || {};
+    const n = [t.city || t.county, t.district || t.locality, t.street, t.housenumber].filter(Boolean).join('');
+    if (t.name || n) return t.name || n;
+  } catch (e) {}
+  return null;
+}
+const MUNI = {'23207': '豊川市', '23201': '豊橋市', '23221': '新城市', '23214': '蒲郡市', '23211': '豊田市', '23202': '岡崎市', '23100': '名古屋市', '23231': '田原市'};   // よく行く辺りだけ（無ければ町名だけ）
 
 // 候補をタップ → ピンを立てる
 function pinEl() {
@@ -983,6 +1031,18 @@ async function enrichLanes(rt) {
 }
 
 // ===== 交差点の形（Valhalla の trace_attributes で、ルート上の各交差点につながる道の向きを取る）=====
+// ルートの形から、交差点に入る向き・出る向き（右折・左折なのに真っすぐに見えるときは、案内の向きに合わせる）
+function geoTurn(rt, m) {
+  const at = d => { const {coords, cum} = rt; for (let i = 0; i < coords.length - 1; i++) if (cum[i + 1] >= d) {
+      const t = (d - cum[i]) / ((cum[i + 1] - cum[i]) || 1); return [coords[i][0] + t * (coords[i + 1][0] - coords[i][0]), coords[i][1] + t * (coords[i + 1][1] - coords[i][1])]; }
+    return coords[coords.length - 1]; };
+  const inH = bearingOf(at(m.at - 30), at(m.at)), p0 = at(m.at);
+  let outH = bearingOf(p0, at(m.at + 30));
+  const turn = ((outH - inH) % 360 + 540) % 360 - 180;     // 右がプラス
+  const want = {right: 90, left: -90, sright: 40, sleft: -40, uturn: 180}[m.icon];
+  if (want !== undefined && (Math.sign(turn) !== Math.sign(want) && m.icon !== 'uturn' || Math.abs(turn) < 20)) outH = inH + want;
+  return {inH, outH};
+}
 async function enrichJunctions(rt) {
   if (rt.src !== 'Valhalla' || !rt.shape6) return;
   try {
@@ -997,14 +1057,20 @@ async function enrichJunctions(rt) {
     for (const m of rt.mans) {
       if (m.inter || m.icon === 'start' || m.icon === 'arrive') continue;
       const loc = rt.coords[Math.min(m.idx, rt.coords.length - 1)];
+      // 曲がる地点にいちばん近い交差点（以前は 15m 以内の最初の点を使っていて、手前の別の点を拾うことがあった）
+      let bi = -1, bd = 25;
       for (let i = 0; i < edges.length - 1; i++) {
-        const e = edges[i], nx = edges[i + 1];
-        const np = pts[Math.min(e.end_shape_index, pts.length - 1)];
-        if (!np || hav(np, loc) > 15) continue;
-        const others = ((e.end_node || {}).intersecting_edges || []).filter(x => x.driveability !== 'none').map(x => ({h: x.begin_heading, rc: x.road_class}));
-        m.inter = {inH: e.end_heading, outH: nx.begin_heading, inRc: e.road_class, outRc: nx.road_class, others};
-        break;
+        const np = pts[Math.min(edges[i].end_shape_index, pts.length - 1)];
+        const dd = np ? hav(np, loc) : Infinity;
+        if (dd < bd) { bd = dd; bi = i; }
       }
+      const g = geoTurn(rt, m);
+      if (bi < 0) { m.inter = {...g, others: []}; continue; }
+      const e = edges[bi], nx = edges[bi + 1];
+      const near = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180) < 25;
+      const others = ((e.end_node || {}).intersecting_edges || []).filter(x => x.driveability !== 'none')
+        .map(x => ({h: x.begin_heading, rc: x.road_class})).filter(o => !near(o.h, g.outH) && !near(o.h, g.inH + 180));
+      m.inter = {inH: g.inH, outH: g.outH, inRc: e.road_class, outRc: nx.road_class, others};
     }
   } catch (e) { /* 交差点の形が取れなくても、模式図で表示する */ }
 }
@@ -1616,7 +1682,7 @@ function juncSchematic(m) {   // 高速など：分岐・出口・入口の模�
   return `<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice">${mk}<rect width="320" height="200" fill="#1f2a37"/>${body}</svg>`;
 }
 function juncReal(m) {   // 一般道：交差点につながる道を実際の向きで描く
-  const it = m.inter;
+  const it = m.inter || (route && isTurn(m) ? {...geoTurn(route, m), others: []} : null);
   if (!it) return juncSchematic(m);
   const G = '#56626e', E = '#7c8895', B = '#3d8bfd', cx = 160, cy = 105, R2 = 150;
   const end = (h, r = R2) => { const a = (h - it.inH) * Math.PI / 180; return [cx + Math.sin(a) * r, cy - Math.cos(a) * r]; };
@@ -1638,13 +1704,13 @@ function showJunc(m, d, limit, real) {
     $('jSign').innerHTML = chips.join('');
     $('jSign').className = /right/.test(m.icon) ? 'r' : '';
     $('jName').textContent = m.action + (m.road && !m.toward.length ? '　' + m.road : '');
-    $('junc').classList.remove('hide');
+    $('junc').classList.remove('hide'); document.body.classList.add('jon');
     if (listOn) setList(false);
   }
   $('jDist').textContent = fmtDist(d);
   $('jBar').style.width = Math.max(0, Math.min(100, d / limit * 100)) + '%';
 }
-function hideJunc() { if (juncFor !== null) { juncFor = null; $('junc').classList.add('hide'); } }
+function hideJunc() { if (juncFor !== null) { juncFor = null; $('junc').classList.add('hide'); document.body.classList.remove('jon'); } }
 
 // 車線の表示：進んでいい車線を白く、矢印は車線の行き先
 function lanesHTML(lanes) {
