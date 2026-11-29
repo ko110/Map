@@ -130,6 +130,15 @@ body.mini #styleBtn{bottom:calc(var(--bot) + 178px)}
 .sab{flex:none;display:inline-grid;place-items:center;min-width:30px;height:22px;padding:0 5px;border-radius:5px;color:#fff;font-size:12px;font-weight:800;background:#1f6fd1}
 .sab.SA{background:#0b7a3e}
 .jct{font-style:normal;font-weight:700;color:var(--green);margin-right:6px}
+#rlPanel{position:fixed;z-index:1003;left:0;right:0;bottom:0;max-height:80vh;overflow:auto;background:var(--card);border-radius:22px 22px 0 0;box-shadow:var(--shadow);padding:8px 18px calc(var(--bot) + 16px)}
+#rlSum{font-size:15px;color:var(--sub);margin-bottom:4px}
+#rlSum b{color:var(--green);font-size:20px;margin-right:6px}
+.rl .ic{flex:none;width:30px;height:30px;color:var(--ink);display:grid;place-items:center}
+.rl .tx{font-weight:600;line-height:1.35}
+.rl .tx em{display:block;font-style:normal;font-size:13px;color:var(--green);font-weight:700}
+.rl li.now{opacity:1}
+#guide{cursor:pointer;position:relative}
+.gmore{position:absolute;right:10px;top:8px;font-size:12px;font-weight:700;background:rgba(255,255,255,.22);border-radius:10px;padding:1px 8px}
 #saPanel{position:fixed;z-index:1002;left:0;right:0;bottom:0;max-height:60vh;overflow:auto;background:var(--card);border-radius:22px 22px 0 0;box-shadow:var(--shadow);padding:8px 18px calc(var(--bot) + 16px)}
 .sph{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:18px}
 .sph .ghost{height:40px;padding:0 14px}
@@ -367,6 +376,7 @@ body.sheet #styleBtn,body.nav #styleBtn{display:none}
       </div>
     </div>
     <div id="gThen" class="hide"></div>
+    <span class="gmore">一覧 ›</span>
   </div>
   <div id="junc" class="hide">
     <div class="dia"><div id="jDia"></div><div id="jSign" class="sign"></div></div>
@@ -389,6 +399,13 @@ body.sheet #styleBtn,body.nav #styleBtn{display:none}
   </div>
 </div>
 
+<div id="rlPanel" class="hide">
+  <div class="grab"></div>
+  <div class="sph"><b>目的地までのルート</b><button class="ghost" id="rlClose" aria-label="閉じる">✕</button></div>
+  <div id="rlSum"></div>
+  <ul class="lst rl" id="rlList"></ul>
+  <p class="note">時間は渋滞を含まない目安です</p>
+</div>
 <div id="saPanel" class="hide">
   <div class="grab"></div>
   <div class="sph"><b>この先の SA・PA</b><button class="ghost" id="saClose" aria-label="閉じる">✕</button></div>
@@ -982,7 +999,7 @@ function buildRoute(r) {
     if (li > 0 && s.maneuver.type === 'depart') return;
     const st = instr(s);
     if (st.kind === 'arrive' && li < r.legs.length - 1) Object.assign(st, {kind: 'via', icon: 'arrive', action: '経由地に到着', viaNo: li + 1});
-    steps.push({at: acc, dist: s.distance, ...st}); acc += s.distance;
+    steps.push({at: acc, dist: s.distance, loc: s.maneuver.location, ...st}); acc += s.distance;
   }));
   const scale = cum[cum.length-1] / (acc || 1);
   steps.forEach(s => s.at *= scale);
@@ -993,7 +1010,7 @@ function selectRoute(i, fit) {
   route = routes[i]; route.idx = i;
   $('startBtn').disabled = $('simBtn').disabled = $('miGo').disabled = false;
   drawRoute(fit);
-  if (!route.enriched) { route.enriched = true; enrichHighway(route); }
+  if (!route.enriched) { route.enriched = true; enrichHighway(route); enrichNames(route); }
 }
 // 出発地点から d メートル地点までの所要時間（秒）
 function timeAt(d, rt = route) {
@@ -1043,6 +1060,31 @@ $('parkList').onclick = e => {
   const x = parking[+li.dataset.pk];
   showPlace({p: x.p, name: x.t.name || '駐車場', sub: `駐車場・目的地から ${fmtDist(x.d)}`, icon: 'P', color: '#1a5fd0', rows: poiRows(x.cat, x.p, x.t)});
 };
+
+// ===== 交差点名（信号の名前など。OpenStreetMap に登録がある所だけ）=====
+const spotOf = s => s.jct || s.xname || '';
+async function enrichNames(rt) {
+  if (mode !== 'car') return;
+  const tgt = rt.steps.filter(s => s.loc && ['turn', 'round', 'fork', 'offramp', 'onramp'].includes(s.kind)).slice(0, 80);
+  if (!tgt.length) return;
+  const parts = tgt.map(s => `node(around:35,${s.loc[1].toFixed(6)},${s.loc[0].toFixed(6)})["name"]["highway"="traffic_signals"];` +
+    `node(around:35,${s.loc[1].toFixed(6)},${s.loc[0].toFixed(6)})["name"]["junction"];`).join('');
+  try {
+    const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(`[out:json][timeout:20];(${parts});out;`)});
+    if (!res.ok) throw new Error(res.status);
+    const j = await res.json();
+    const nodes = j.elements.filter(e => e.lat != null && e.tags && e.tags.name);
+    for (const st of tgt) {
+      let best = null, bd = 40;
+      for (const n of nodes) { const d = hav([st.loc[1], st.loc[0]], [n.lat, n.lon]); if (d < bd) { bd = d; best = n; } }
+      if (best && !st.jct) {
+        const nm = best.tags.name.trim();
+        st.xname = /(交差点|JCT|IC|ＪＣＴ|ＩＣ)$/.test(nm) ? nm : nm + '交差点';
+      }
+    }
+    if (route === rt) { drawRoute(false); if (navigating && me) onMove(); }
+  } catch (e) { /* 交差点名が取れなくても案内はできる */ }
+}
 
 // ===== 高速道路の情報（JCT・IC名、SA・PA）=====
 async function enrichHighway(rt) {
@@ -1117,7 +1159,7 @@ function drawRoute(fit) {
     + (route.toll ? '<span class="tag">有料道路あり</span>' : '');
   $('tollRow').classList.toggle('hide', mode !== 'car');
   $('steps').innerHTML = route.steps.filter(s => s.kind !== 'straight' || s.dist > 2000).map(s =>
-    `<li><span class="ic">${ICON[s.icon]}</span><span class="tx">${s.jct ? `<em class="jct">${esc(s.jct)}</em>` : ''}${esc(stepText(s))}</span><span class="ds">${s.dist ? fmtDist(s.dist) : ''}</span></li>`).join('');
+    `<li><span class="ic">${ICON[s.icon]}</span><span class="tx">${spotOf(s) ? `<em class="jct">${esc(spotOf(s))}</em>` : ''}${esc(stepText(s))}</span><span class="ds">${s.dist ? fmtDist(s.dist) : ''}</span></li>`).join('');
   const sp = route.sapa;
   $('saPrev').classList.toggle('hide', !sp.length);
   $('saPrevList').innerHTML = sp.map(x => saRow(x, x.at, timeAt(x.at))).join('');
@@ -1163,6 +1205,7 @@ dragSheet($('sheet'), () => setMin(true));
 dragSheet($('sheetMini'), null, () => setMin(false));
 dragSheet($('poiSheet'), () => hidePoi());
 dragSheet($('saPanel'), () => $('saPanel').classList.add('hide'));
+dragSheet($('rlPanel'), () => closeRL());
 $('modes').onclick = e => {
   const b = e.target.closest('[data-m]'); if (!b || b.dataset.m === mode) return;
   mode = b.dataset.m; parkKey = '';
@@ -1231,12 +1274,10 @@ const sayName = t => t.replace(/SIC/g, 'スマートインター').replace(/JCT/
 function stepSpeech(s) {
   if (s.kind === 'arrive') return '目的地です';
   if (s.kind === 'via') return '経由地です';
-  const parts = [];
-  if (s.jct) parts.push(sayName(s.jct));
-  parts.push(s.action);
-  if (s.dest) parts.push(sayName(s.dest).replace(/・/g, '、') + '方面です');
-  else if (s.road && s.kind !== 'straight') parts.push(sayName(s.road) + 'です');
-  return parts.join('、');
+  const spot = s.jct ? sayName(s.jct) : (s.xname || '');
+  const d = s.dest ? sayName(s.dest).replace(/・/g, '、') + '方面です' : '';
+  if (['turn', 'round', 'straight'].includes(s.kind)) return (spot ? spot + 'を' : '') + s.action + (d ? '、' + d : 'です');
+  return [spot, s.action, d].filter(Boolean).join('、') + (d ? '' : 'です');
 }
 
 // ===== 分岐の割り込み表示 =====
@@ -1330,7 +1371,7 @@ function stopNav() {
   clearInterval(simTimer); simTimer = null;
   document.body.classList.remove('nav');
   $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide');
-  $('speedBox').classList.add('hide'); $('saPanel').classList.add('hide'); hideJunc();
+  $('speedBox').classList.add('hide'); $('saPanel').classList.add('hide'); closeRL(); hideJunc();
   if (canRotate) { $('rotBtn').classList.add('hide'); map.setBearing(0); }
   keepAwake(false);
   try { speechSynthesis.cancel(); } catch (e) {}
@@ -1382,6 +1423,33 @@ function followView(animate = true) {
   map.setView([me[0] + (b.lat - a.lat), me[1] + (b.lng - a.lng)], z, {animate});
 }
 
+// 緑の帯をタップ → 目的地までの曲がり角・SA/PA を全部、距離と時間つきで一覧表示
+let rlOpen = false;
+function renderRL() {
+  if (!route) return;
+  const total = route.cum[route.cum.length-1], f = route.distance / total, t0 = timeAt(lastAlong);
+  const items = [];
+  for (const st of route.steps) {
+    if (st.at <= lastAlong + 5 || st.kind === 'depart' || (st.kind === 'straight' && !st.dest)) continue;
+    items.push({at: st.at, ic: `<span class="ic">${ICON[st.icon]}</span>`, spot: spotOf(st), name: stepText(st)});
+  }
+  for (const x of route.sapa) if (x.at > lastAlong) items.push({at: x.at, ic: `<span class="ic"><span class="sab ${x.kind}">${x.kind}</span></span>`, spot: '', name: x.name});
+  items.sort((a, b) => a.at - b.at);
+  const restSec = timeAt(total) - t0;
+  $('rlSum').innerHTML = `<b>${fmtTime(restSec)}</b>${fmtDist((total - lastAlong) * f)}・${fmtClock(restSec)} 到着`;
+  $('rlList').innerHTML = items.map(it => {
+    const sec = timeAt(it.at) - t0;
+    return `<li>${it.ic}<span class="tx">${it.spot ? `<em>${esc(it.spot)}</em>` : ''}${esc(it.name)}</span>
+      <span class="ds"><b>${fmtDist((it.at - lastAlong) * f)}</b><br>あと${fmtTime(sec)}・${fmtClock(sec)}</span></li>`;
+  }).join('');
+}
+function closeRL() { rlOpen = false; $('rlPanel').classList.add('hide'); }
+$('guide').onclick = () => {
+  if (rlOpen) { closeRL(); return; }
+  rlOpen = true; renderRL(); $('rlPanel').classList.remove('hide'); $('rlPanel').scrollTop = 0;
+};
+$('rlClose').onclick = closeRL;
+
 const curStep = along => { let c = null; for (const s of route.steps) { if (s.at <= along + 5) c = s; else break; } return c; };
 
 function updateSpeed(seg) {
@@ -1406,6 +1474,7 @@ function onMove() {
     return;
   }
   offCount = 0; lastAlong = s.along;
+  if (rlOpen) renderRL();
 
   const passed = [], c = route.coords;
   for (let i = 0; i < c.length && route.cum[i] <= s.along; i++) passed.push(c[i]);
@@ -1462,8 +1531,8 @@ function onMove() {
   const toNext = Math.max(0, next.at - s.along) * f;
   $('gIcon').innerHTML = ICON[next.icon];
   $('gDist').textContent = fmtDist(toNext);
-  $('gJct').textContent = next.jct || '';
-  $('gJct').classList.toggle('hide', !next.jct);
+  $('gJct').textContent = spotOf(next);
+  $('gJct').classList.toggle('hide', !spotOf(next));
   $('gText').textContent = next.kind === 'arrive' ? '目的地' : next.kind === 'via' ? `経由地${next.viaNo}` : next.action;
   const tail = next.dest ? next.dest + ' 方面' : next.kind === 'via' ? ((vias[0] && vias[0].name) || '')
     : next.road && next.kind !== 'arrive' ? next.road : '';
@@ -1473,7 +1542,7 @@ function onMove() {
 
   const then = route.steps.slice(idx + 1).find(st => st.kind !== 'straight');
   if (then) {
-    $('gThen').innerHTML = `<span>その先</span><b>${fmtDist((then.at - next.at) * f)}</b>${ICON[then.icon]}<span class="tt">${esc(then.jct ? then.jct + '　' : '')}${esc(stepText(then))}</span>`;
+    $('gThen').innerHTML = `<span>その先</span><b>${fmtDist((then.at - next.at) * f)}</b>${ICON[then.icon]}<span class="tt">${esc(spotOf(then) ? spotOf(then) + '　' : '')}${esc(stepText(then))}</span>`;
     $('gThen').classList.remove('hide');
   } else $('gThen').classList.add('hide');
 
