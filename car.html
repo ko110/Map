@@ -65,6 +65,29 @@ svg{display:block}
 #rtSteps .tx em{display:block;font-style:normal;font-size:12px;color:var(--sub);font-weight:600}
 #rtSteps .ds{flex:none;font-size:13px;color:var(--sub);text-align:right;white-space:nowrap;padding-top:2px}
 #rtSteps li.sa .ic{display:grid;place-items:center;font-weight:900;font-size:12px;color:#fff;background:var(--blue);border-radius:8px}
+.fromRow .dot.v{background:var(--warn)}
+#poiBar{position:fixed;z-index:19;left:10px;top:calc(var(--top) + 72px);display:flex;gap:6px}
+#poiBar button{display:flex;align-items:center;gap:4px;height:34px;padding:0 11px 0 8px;border-radius:17px;background:var(--card);color:var(--ink);box-shadow:var(--shadow);font-size:13px;font-weight:800;touch-action:manipulation}
+#poiBar button i{font-style:normal;font-size:16px;line-height:1}
+#poiBar button.on{background:var(--blue);color:#fff}
+#poiBar button.busy{opacity:.6}
+body.reson #poiBar,body.sheeton.exp #poiBar{display:none}
+body.nav #poiBar{top:auto;left:12px;bottom:calc(var(--navbar,96px) + 80px);flex-direction:column}
+body.nav #poiBar button{width:46px;height:46px;padding:0;justify-content:center;border-radius:50%}
+body.nav #poiBar button span{display:none}
+body.nav #poiBar button i{font-size:21px}
+.poiPin{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:18px;background:#fff;border:3px solid var(--c,#16a34a);box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer}
+.viaPin{width:26px;height:26px;border-radius:50%;background:var(--warn);border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:grid;place-items:center;color:#111;font-weight:900;font-size:13px}
+#poiCard{position:fixed;z-index:33;left:10px;right:10px;bottom:calc(var(--bot) + 12px);background:var(--card);color:var(--ink);border-radius:18px;box-shadow:var(--shadow);padding:12px 14px}
+body.nav #poiCard{bottom:calc(var(--navbar,96px) + 12px)}
+#poiCard .pch{display:flex;align-items:center;gap:10px}
+#poiCard .pch i{font-style:normal;font-size:26px}
+#poiCard .pct{flex:1;min-width:0}
+#poiCard .pct b{display:block;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#poiCard .pct small{display:block;color:var(--sub);font-size:13px}
+#poiCard #pcClose{width:34px;height:34px;border-radius:50%;background:var(--card2);color:var(--ink);font-weight:900}
+#poiCard .acts{margin-top:10px}
+.res .ic.fav{background:#f59e0b;color:#fff}
 .fromRow{display:flex;align-items:center;gap:8px;min-height:34px}
 .fromRow .dot{flex:none;width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
 .fromRow .dot.g{background:var(--go)}.fromRow .dot.r{background:var(--hot)}
@@ -255,6 +278,9 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   #volPanel{bottom:12px;left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);right:auto}
   body.nav .maplibregl-ctrl-bottom-left{bottom:calc(var(--navbar,80px) + 16px);left:calc(env(safe-area-inset-left) + min(340px,40vw) + 100px)}
   #spBox{bottom:3px}
+  body.nav #poiBar{left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);bottom:12px;flex-direction:row}
+  body.nav #poiCard{left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);right:auto;width:min(380px,40vw);bottom:70px}
+  #poiBar{left:calc(env(safe-area-inset-left) + min(400px,46vw) + 18px);top:calc(var(--top) + 12px)}
 }
 </style>
 </head>
@@ -277,6 +303,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="sub" id="plSub"></div>
   <div class="acts">
     <button class="btn pri" id="plRoute">ルート検索</button>
+    <button class="btn sec" id="plFav">☆</button>
     <button class="btn sec" id="plClose">閉じる</button>
   </div>
 </div>
@@ -285,6 +312,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <div id="routeSheet" class="sheet hide">
   <div class="grab" id="rtGrab"><i></i><span id="rtGrabTx">上に引っ張ると経路の一覧</span></div>
   <div class="fromRow"><span class="dot g"></span><span class="lab">出発</span><b id="fromName">現在地</b><button id="fromReset" class="hide">現在地に戻す</button><button id="fromBtn">変更</button></div>
+  <div id="viaRows"></div>
   <div class="fromRow"><span class="dot r"></span><span class="lab">到着</span><h2 id="rtName"></h2></div>
   <div id="alts"></div>
   <div class="big" id="rtInfo"></div>
@@ -338,6 +366,15 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <button id="endBtn">終了</button>
 </div>
 
+<div id="poiBar">
+  <button data-poi="cvs"><i>🏪</i><span>コンビニ</span></button>
+  <button data-poi="gas"><i>⛽</i><span>ガソリン</span></button>
+  <button data-poi="michi"><i>🛣️</i><span>道の駅</span></button>
+</div>
+<div id="poiCard" class="hide">
+  <div class="pch"><i id="pcIc"></i><div class="pct"><b id="pcName"></b><small id="pcSub"></small></div><button id="pcClose" aria-label="閉じる">✕</button></div>
+  <div class="acts"><button class="btn sec" id="pcVia">経由地に追加</button><button class="btn pri" id="pcDest">目的地に設定</button></div>
+</div>
 <div id="spdPanel" class="hide"></div>
 <div id="volPanel" class="hide">
   <div class="vrow"><button data-mode="voice">音声</button><button data-mode="chime">チャイム</button><button data-mode="off">オフ</button></div>
@@ -376,8 +413,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 24;
-const APP_NEWS = ['「試す」の倍速に ×50 を追加'];
+const APP_VER = 25;
+const APP_NEWS = ['周辺検索：コンビニ・ガソリン・道の駅のボタン（押したときだけ検索。案内中はルートの前方）', 'ピンをタップして「経由地に追加」「目的地に設定」', '経由地に対応（ルート画面で削除もできる）', 'お気に入り：場所の画面の ☆ で登録、検索欄をタップすると一覧'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -589,16 +626,25 @@ $('recenter').onclick = () => setFollow(true);
 let items = [], sugT, sugSeq = 0, destPin = null, place = null;
 const center = () => me || map.getCenter().toArray();
 function row(i, x) {
-  return `<button class="res" data-i="${i}"><span class="ic ${x.src === 'gsi' ? 'gsi' : ''}">${x.src === 'gsi' ? '住所' : '施設'}</span>
+  return `<button class="res" data-i="${i}"><span class="ic ${x.src === 'gsi' ? 'gsi' : x.src === 'fav' ? 'fav' : ''}">${x.src === 'gsi' ? '住所' : x.src === 'fav' ? '★' : '施設'}</span>
     <div><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div><span class="km">${me ? esc(fmtDist(hav(me, x.p))) : ''}</span></button>`;
 }
-function showList(html) { $('results').innerHTML = html; $('results').classList.toggle('hide', !html); }
+function showList(html) { $('results').innerHTML = html; $('results').classList.toggle('hide', !html); document.body.classList.toggle('reson', !!html); }
+// ===== お気に入り（場所の画面の ☆ で登録。検索欄が空のときに一覧） =====
+let favs = store.get('favs', []);
+const isFav = x => favs.some(f => hav(f.p, x.p) < 30);
+function showFavs() {
+  if (!favs.length) { showList(''); return; }
+  items = favs.map(f => ({...f, src: 'fav'}));
+  showList('<div class="hint">お気に入り</div>' + items.map((x, i) => row(i, x)).join(''));
+}
+$('q').addEventListener('focus', () => { if ($('q').value.trim().length < 2) showFavs(); });
 $('q').addEventListener('input', e => {
   $('clearQ').classList.toggle('hide', !$('q').value);
   if (e.isComposing) return;
   clearTimeout(sugT);
   const q = $('q').value.trim();
-  if (q.length < 2) { showList(''); return; }
+  if (q.length < 2) { if (!q) showFavs(); else showList(''); return; }
   sugT = setTimeout(() => suggest(q), 400);
 });
 $('q').addEventListener('compositionend', () => $('q').dispatchEvent(new Event('input')));
@@ -723,8 +769,15 @@ function showPlace(x) {
   map.easeTo({center: x.p, zoom: Math.max(map.getZoom(), 15), bearing: 0, pitch: 0, duration: 700});
   $('plName').textContent = x.name;
   $('plSub').textContent = [x.sub, me ? '現在地から ' + fmtDist(hav(me, x.p)) : ''].filter(Boolean).join('・');
+  $('plFav').textContent = isFav(x) ? '★' : '☆';
   openSheet('placeSheet');
 }
+$('plFav').onclick = () => {
+  if (!place) return;
+  if (isFav(place)) { favs = favs.filter(f => hav(f.p, place.p) >= 30); toast('お気に入りから外しました', 1500); }
+  else { favs = [{name: place.name, sub: place.sub || '', p: place.p}, ...favs].slice(0, 30); toast('お気に入りに追加しました', 1500); }
+  store.set('favs', favs); $('plFav').textContent = isFav(place) ? '★' : '☆';
+};
 function openSheet(id) {
   if (id !== 'routeSheet' && $('routeSheet').classList.contains('exp')) expandRoute(false);
   ['placeSheet', 'routeSheet'].forEach(s => $(s).classList.toggle('hide', s !== id));
@@ -790,20 +843,36 @@ const txt = arr => (arr || []).map(e => e.text).filter(Boolean);
 // ルート検索の設定（高速道路・有料道路を使わない）
 let opt = store.get('opt', {noHw: false, noToll: false});
 function parseTrip(trip) {
-  const leg = trip.legs[0], coords = decode6(leg.shape);
-  const mans = leg.maneuvers.map(m => {
-    const [icon, action] = V[m.type] || ['straight', '進む'];
-    const s = m.sign || {};
-    return {idx: m.begin_shape_index, type: m.type, icon, action, junc: JUNC.has(m.type),
-      num: txt(s.exit_number_elements), name: txt(s.exit_name_elements), branch: txt(s.exit_branch_elements), toward: txt(s.exit_toward_elements),
-      road: (m.street_names || [])[0] || '', hw: !!m.highway, toll: !!m.toll, time: m.time || 0, exitCount: m.roundabout_exit_count};
+  // 経由地があると区間（legs）が分かれて返ってくるので、1本につなぐ
+  let coords = [];
+  const mans = [], L = trip.legs;
+  L.forEach((leg, li) => {
+    const c = decode6(leg.shape), off = coords.length ? coords.length - 1 : 0, last = li === L.length - 1;
+    coords = coords.length ? coords.concat(c.slice(1)) : c;
+    leg.maneuvers.forEach((m, k) => {
+      if (li > 0 && k === 0 && [1, 2, 3].includes(m.type)) return;          // 経由地からの「出発」は省く
+      let [icon, action] = V[m.type] || ['straight', '進む'];
+      const via = !last && [4, 5, 6].includes(m.type);
+      if (via) { icon = 'via'; action = '経由地' + (m.type === 5 ? '（右側）' : m.type === 6 ? '（左側）' : ''); }
+      const s = m.sign || {};
+      mans.push({idx: m.begin_shape_index + off, type: via ? 'via' : m.type, icon, action, junc: JUNC.has(m.type),
+        num: txt(s.exit_number_elements), name: txt(s.exit_name_elements), branch: txt(s.exit_branch_elements), toward: txt(s.exit_toward_elements),
+        road: (m.street_names || [])[0] || '', hw: !!m.highway, toll: !!m.toll, time: m.time || 0, exitCount: m.roundabout_exit_count});
+    });
   });
-  return {coords, mans, src: 'Valhalla', shape6: leg.shape, toll: leg.maneuvers.some(m => m.toll), hw: leg.maneuvers.some(m => m.highway)};
+  const all = L.flatMap(l => l.maneuvers);
+  return {coords, mans, src: 'Valhalla', shape6: L.length === 1 ? L[0].shape : encode6(coords), toll: all.some(m => m.toll), hw: all.some(m => m.highway)};
 }
-async function fetchValhalla(from, to, alts) {
-  const body = {locations: [{lat: from[1], lon: from[0]}, {lat: to[1], lon: to[0]}], costing: 'auto',
+function encode6(pts) {   // 経度緯度の並び → Valhalla の線の文字列（精度 6 桁）
+  let out = '', pa = 0, pb = 0;
+  const enc = v => { v = v < 0 ? ~(v << 1) : v << 1; let t = ''; while (v >= 0x20) { t += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return t + String.fromCharCode(v + 63); };
+  for (const [lon, lat] of pts) { const a = Math.round(lat * 1e6), b = Math.round(lon * 1e6); out += enc(a - pa) + enc(b - pb); pa = a; pb = b; }
+  return out;
+}
+async function fetchValhalla(from, to, alts, vs = []) {
+  const body = {locations: [from, ...vs.map(v => v.p), to].map(p => ({lat: p[1], lon: p[0]})), costing: 'auto',
     costing_options: {auto: {use_highways: opt.noHw ? 0 : 1, use_tolls: opt.noToll ? 0 : 1}},
-    directions_options: {units: 'kilometers'}, alternates: alts ? 2 : 0};
+    directions_options: {units: 'kilometers'}, alternates: alts && !vs.length ? 2 : 0};   // 経由地があるときは別ルートは出ない
   const res = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(body)));
   const j = await res.json();
   if (!j.trip) throw new Error(j.error || 'Valhalla ' + res.status);
@@ -811,21 +880,25 @@ async function fetchValhalla(from, to, alts) {
   list[0].req = body;       // 1本目だけ、同じ条件で車線の情報を取り直せる
   return list;
 }
-async function fetchOSRM(from, to, alts) {
+async function fetchOSRM(from, to, alts, vs = []) {
   const ex = [opt.noToll ? 'toll' : '', opt.noHw ? 'motorway' : ''].filter(Boolean).join(',');
-  const j = await (await fetch(`https://routing.openstreetmap.de/routed-car/route/v1/driving/${from[0]},${from[1]};${to[0]},${to[1]}?overview=full&geometries=geojson&steps=true`
-    + (alts ? '&alternatives=true' : '') + (ex ? '&exclude=' + ex : ''))).json();
+  const pts = [from, ...vs.map(v => v.p), to].map(p => p[0] + ',' + p[1]).join(';');
+  const j = await (await fetch(`https://routing.openstreetmap.de/routed-car/route/v1/driving/${pts}?overview=full&geometries=geojson&steps=true`
+    + (alts && !vs.length ? '&alternatives=true' : '') + (ex ? '&exclude=' + ex : ''))).json();
   if (j.code !== 'Ok') throw new Error(j.code);
   const OM = {left: ['left', '左折'], right: ['right', '右折'], 'slight left': ['sleft', 'やや左'], 'slight right': ['sright', 'やや右'],
     'sharp left': ['left', '大きく左折'], 'sharp right': ['right', '大きく右折'], uturn: ['uturn', 'Uターン'], straight: ['straight', '直進']};
   return j.routes.slice(0, 3).map(r => {
     const coords = r.geometry.coordinates;
     let k = 0;
-    const mans = r.legs[0].steps.map(st => {
-      const mt = st.maneuver.type, mod = st.maneuver.modifier || 'straight';
+    const steps = r.legs.flatMap((lg, li) => lg.steps.map((st, si) => ({st, li, si, last: li === r.legs.length - 1}))).filter(x => !(x.li > 0 && x.si === 0 && x.st.maneuver.type === 'depart'));
+    const mans = steps.map(({st, last}) => {
+      const mt0 = st.maneuver.type, mod = st.maneuver.modifier || 'straight';
+      const mt = mt0 === 'arrive' && !last ? 'via' : mt0;
       let [icon, action] = OM[mod] || OM.straight;
       if (mt === 'depart') [icon, action] = ['start', '出発'];
       if (mt === 'arrive') [icon, action] = ['arrive', '目的地'];
+      if (mt === 'via') [icon, action] = ['via', '経由地'];
       if (mt === 'off ramp') action = (mod.includes('left') ? '左' : '右') + '側の出口へ';
       if (mt === 'fork') action = (mod.includes('left') ? '左' : '右') + '方向（分岐）';
       const loc = st.maneuver.location; let best = k, bd = Infinity;
@@ -838,11 +911,132 @@ async function fetchOSRM(from, to, alts) {
         inter: it && it.bearings && it.in != null && it.out != null
           ? {inH: (it.bearings[it.in] + 180) % 360, outH: it.bearings[it.out], others: it.bearings.filter((_, i) => i !== it.in && i !== it.out).map(h => ({h}))} : null};
     });
-    return {coords, mans, src: 'OSRM', toll: (r.legs[0].steps || []).some(st => (st.intersections || []).some(i => (i.classes || []).includes('toll'))),
+    return {coords, mans, src: 'OSRM', toll: steps.some(({st}) => (st.intersections || []).some(i => (i.classes || []).includes('toll'))),
       hw: mans.some(m => m.hw)};
   });
 }
 let routes = [];
+// ===== 周辺検索：コンビニ・ガソリンスタンド・道の駅（ボタンを押したときだけ Overpass に聞く）=====
+const POI = {
+  cvs: {label: 'コンビニ', em: '🏪', c: '#16a34a', q: '["shop"="convenience"]', r: 2500},
+  gas: {label: 'ガソリンスタンド', em: '⛽', c: '#dc2626', q: '["amenity"="fuel"]', r: 3000},
+  michi: {label: '道の駅', em: '🛣️', c: '#7c3aed', q: '["name"~"^道の駅"]', r: 3000, wide: 15000},   // 道の駅は少ないので、無ければ 15km まで広げる
+};
+let poiKind = null, poiPins = [], poiBusy = false, poiSel = null;
+function clearPoi() {
+  poiPins.forEach(m => m.remove()); poiPins = []; poiKind = null; poiSel = null;
+  document.querySelectorAll('#poiBar button').forEach(b => b.classList.remove('on'));
+  $('poiCard').classList.add('hide');
+}
+document.querySelectorAll('#poiBar button').forEach(b => b.onclick = () => {
+  const k = b.dataset.poi;
+  if (poiKind === k) { clearPoi(); return; }       // もう一度押すと消す
+  searchPoi(k, b);
+});
+async function searchPoi(k, btn) {
+  if (poiBusy) return;                              // 連打しない
+  const P = POI[k];
+  // 案内中はルートの 1.5km 先を中心に（前方の店）、それ以外は現在地（無ければ地図の中心）
+  const c = navigating && route ? pointAt(Math.min(curAlong + 1500, route.dist)) : center();
+  poiBusy = true; btn.classList.add('busy');
+  toast(P.label + 'を探しています…', 0);
+  const q = r => `[out:json][timeout:20];nwr${P.q}(around:${r},${c[1].toFixed(5)},${c[0].toFixed(5)});out center tags 80;`;
+  let list = [];
+  try {
+    let j = await overpass(q(P.r));
+    list = poiParse(k, j);
+    if (!list.length && P.wide) { j = await overpass(q(P.wide)); list = poiParse(k, j); }
+  } catch (e) {
+    poiBusy = false; btn.classList.remove('busy');
+    toast('検索できませんでした（' + (ovErr || '通信エラー') + '）', 4000); logLine('周辺検索 失敗：' + ovErr); return;
+  }
+  poiBusy = false; btn.classList.remove('busy');
+  clearPoi(); poiKind = k; btn.classList.add('on');
+  const from = me || c;
+  list.forEach(x => x.d = hav(from, x.p));
+  list.sort((a, b) => a.d - b.d);
+  list = list.slice(0, 40);
+  if (!list.length) { toast('近くに' + P.label + 'が見つかりませんでした', 2500); btn.classList.remove('on'); poiKind = null; return; }
+  toast(`${P.label}：${list.length}件`, 1500);
+  list.forEach(x => {
+    const el = document.createElement('div'); el.className = 'poiPin'; el.style.setProperty('--c', P.c); el.textContent = P.em;
+    el.addEventListener('click', e => { e.stopPropagation(); showPoi(x); });
+    poiPins.push(new maplibregl.Marker({element: el}).setLngLat(x.p).addTo(map));
+  });
+  if (!navigating) {   // 見つかった所が入るように地図を合わせる
+    const bb = new maplibregl.LngLatBounds(); list.forEach(x => bb.extend(x.p)); bb.extend(from);
+    map.fitBounds(bb, {padding: {top: 130, bottom: 120, left: 40, right: 80}, maxZoom: 16, duration: 700});
+  }
+}
+function poiParse(k, j) {
+  const out = [];
+  for (const el of j.elements || []) {
+    const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
+    if (lat == null) continue;
+    let name = t['name:ja'] || t.name || t.brand || t.operator || '';
+    if (k === 'michi') { if (!/^道の駅/.test(name) || /駐車場|トイレ|入口|出口|案内/.test(name)) continue; }
+    if (t.branch && !name.includes(t.branch)) name += ' ' + t.branch;
+    if (!name) name = POI[k].label;
+    const p = [+lon.toFixed(6), +lat.toFixed(6)];
+    if (out.some(x => x.name === name && hav(x.p, p) < 400)) continue;   // 同じ施設の重なり
+    out.push({name, p, kind: k, sub: [t['addr:city'], t.opening_hours === '24/7' ? '24時間' : ''].filter(Boolean).join('・')});
+  }
+  return out;
+}
+function showPoi(x) {
+  poiSel = x;
+  const P = POI[x.kind];
+  $('pcIc').textContent = P.em;
+  $('pcName').textContent = x.name;
+  const along = navigating && route ? snap(x.p) : null;
+  $('pcSub').textContent = [P.label, (me ? '現在地から ' : '') + fmtDist(x.d != null ? x.d : hav(center(), x.p)), along && along.dist < 300 ? 'ルート沿い' : '', x.sub].filter(Boolean).join('・');
+  $('pcVia').disabled = false;
+  $('poiCard').classList.remove('hide');
+  if (!navigating) map.easeTo({center: x.p, duration: 500});
+}
+$('pcClose').onclick = () => { $('poiCard').classList.add('hide'); poiSel = null; };
+$('pcDest').onclick = () => {
+  const x = poiSel; if (!x) return;
+  $('poiCard').classList.add('hide');
+  const t = {name: x.name, sub: POI[x.kind].label, p: x.p};
+  if (navigating) {
+    if (destPin) destPin.remove();
+    destPin = new maplibregl.Marker({element: pinEl(), anchor: 'bottom'}).setLngLat(t.p).addTo(map);
+    toast('目的地を「' + x.name + '」に変更します', 2500);
+    planRoute(t);
+  } else { showPlace(t); planRoute(t); }
+};
+$('pcVia').onclick = () => {
+  const x = poiSel; if (!x) return;
+  $('poiCard').classList.add('hide');
+  if (!dest) { toast('目的地が決まっていないので、ここを目的地にします', 2500); $('pcDest').onclick.call(null, poiSel = x); return; }
+  addVia({name: x.name, p: x.p});
+  toast('経由地に「' + x.name + '」を追加しました', 2000);
+  planRoute(dest);
+};
+
+// ===== 経由地 =====
+let vias = [], viaPins = [];
+function renderVias() {
+  viaPins.forEach(m => m.remove()); viaPins = [];
+  vias.forEach((v, i) => {
+    const el = document.createElement('div'); el.className = 'viaPin'; el.textContent = i + 1;
+    viaPins.push(new maplibregl.Marker({element: el}).setLngLat(v.p).addTo(map));
+  });
+  $('viaRows').innerHTML = vias.map((v, i) => `<div class="fromRow"><span class="dot v"></span><span class="lab">経由${vias.length > 1 ? i + 1 : ''}</span><b>${esc(v.name)}</b><button data-rm="${i}">削除</button></div>`).join('');
+}
+$('viaRows').onclick = e => {
+  const b = e.target.closest('[data-rm]'); if (!b) return;
+  vias.splice(+b.dataset.rm, 1); renderVias(); if (dest) planRoute(dest);
+};
+function addVia(x) {
+  if (vias.length >= 5) { toast('経由地は5か所までです'); return; }
+  const v = {name: x.name, p: x.p};
+  // 今のルートの上で近い順に並べる（ルートが無ければ最後に）
+  if (route) { const pos = q => snap(q).along; const a = pos(v.p); let i = vias.findIndex(w => pos(w.p) > a); if (i < 0) i = vias.length; vias.splice(i, 0, v); }
+  else vias.push(v);
+  renderVias();
+}
 async function planRoute(target) {
   dest = target;
   const useOrigin = origin && !navigating;    // 案内中の探し直しは、いまいる所から
@@ -857,12 +1051,15 @@ async function planRoute(target) {
     openSheet('routeSheet');
   }
   let list;
-  try { list = await fetchValhalla(from, target.p, !navigating); }
+  const vs = vias.slice();
+  try { list = await fetchValhalla(from, target.p, !navigating, vs); }
   catch (e) {
-    try { list = await fetchOSRM(from, target.p, !navigating); toast('Valhalla が使えなかったため、OSRM でルートを出しました', 4000); }
+    try { list = await fetchOSRM(from, target.p, !navigating, vs); toast('Valhalla が使えなかったため、OSRM でルートを出しました', 4000); }
     catch (e2) { if (navigating) toast('ルートの再検索に失敗しました'); else $('rtInfo').innerHTML = `<span>ルート検索に失敗しました（${esc(e.message)}）</span>`; return; }
   }
+  list.forEach(r => { let k = 0; r.mans.forEach(m => { if (m.icon === 'via') { m.name = [(vs[k] || {}).name || '経由地']; m.viaObj = vs[k]; k++; } }); });
   routes = list.map(buildRoute);
+  renderVias();
   selectRoute(0, !navigating);
 }
 async function rateWait() {   // 公開サーバーの決まり：1秒に1回まで
@@ -913,8 +1110,8 @@ function renderSteps() {
     const next = ms[i + 1], len = next ? next.at - m.at : 0;
     const spot = [...m.num, ...m.name, ...m.branch].join(' ');
     const tw = m.toward.length ? m.toward.join('・') + ' 方面' : '';
-    const title = m.icon === 'start' ? (origin ? origin.name : '現在地') + 'から出発' : m.icon === 'arrive' ? m.action.replace('目的地', '目的地に到着') : m.action;
-    const sub = [spot, tw, m.icon !== 'arrive' && m.road ? m.road + (m.icon === 'start' ? ' を進む' : 'へ') : '', m.icon === 'arrive' && dest ? dest.name : ''].filter(Boolean).join('　');
+    const title = m.icon === 'via' ? '経由地：' + (m.name[0] || '') : m.icon === 'start' ? (origin ? origin.name : '現在地') + 'から出発' : m.icon === 'arrive' ? m.action.replace('目的地', '目的地に到着') : m.action;
+    const sub = [m.icon === 'via' ? '' : spot, tw, m.icon !== 'arrive' && m.road ? m.road + (m.icon === 'start' ? ' を進む' : 'へ') : '', m.icon === 'arrive' && dest ? dest.name : ''].filter(Boolean).join('　');
     rows.push(`<li><span class="ic">${ICON[m.icon] || ICON.straight}</span><span class="tx">${esc(title)}${sub ? `<em>${esc(sub)}</em>` : ''}</span><span class="ds">${len ? fmtDist(len) : ''}</span></li>`);
     (route.sapa || []).filter(x => x.at > m.at && (!next || x.at <= next.at)).forEach(x =>     // 高速の SA・PA も間に
       rows.push(`<li class="sa"><span class="ic">${x.kind}</span><span class="tx">${esc(x.name)}<em>出発から ${fmtDist(x.at)}</em></span><span class="ds"></span></li>`));
@@ -949,7 +1146,7 @@ renderOpt();
   if (dest) planRoute(dest);
 });
 $('rtClose').onclick = () => {
-  openSheet(null); route = null; dest = null; routes = []; setOrigin(null); waitJoin = false;
+  openSheet(null); route = null; dest = null; routes = []; setOrigin(null); waitJoin = false; vias = []; renderVias(); clearPoi();
   if (destPin) { destPin.remove(); destPin = null; }
   if (map.getSource('route')) { map.getSource('route').setData(lineGeo([])); map.getSource('ahead').setData(lineGeo([])); map.getSource('alts').setData(lineGeo([])); }
 };
@@ -1049,7 +1246,7 @@ async function enrichLanes(rt) {
     await rateWait();
     const res = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify({...rt.req, format: 'osrm', alternates: 0})));
     const j = await res.json();
-    const steps = (((j.routes || [])[0] || {}).legs || [{}])[0].steps || [];
+    const steps = (((j.routes || [])[0] || {}).legs || []).flatMap(l => l.steps || []);
     for (const st of steps) {
       const it = (st.intersections || [])[0];
       if (!it || !it.lanes || it.lanes.length < 2) continue;
@@ -1143,6 +1340,7 @@ const ICON = {
   sleft: sv('<path d="M16 21v-7L7 5M13 5H7v6"/>'), uturn: sv('<path d="M8 21V9a4 4 0 0 1 8 0v8M12.5 13.5L16 17l3.5-3.5"/>'),
   round: sv('<circle cx="12" cy="10" r="4"/><path d="M12 21v-7M15 7l3-3M15 4h3v3"/>'), arrive: sv('<path d="M6 21V4M6 4h11l-2.5 4L17 12H6"/>'),
   start: sv('<path d="M12 2l7 19-7-4-7 4z"/>'),
+  via: sv('<path d="M12 21s-6-6.2-6-11a6 6 0 0 1 12 0c0 4.8-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>'),
 };
 
 // ===== 音声・画面点灯（Wake Lock） =====
@@ -1163,7 +1361,7 @@ const CLIPS = {
   arrive: '目的地に到着しました', start: '案内を開始します', reroute: 'ルートを再検索します', sa: 'この先、休憩施設があります',
   keep: 'しばらく道なりです', then: 'その先、', dest_right: '目的地は右側です', dest_left: '目的地は左側です', jct: 'ジャンクションです',
   gps_weak: 'GPSの電波が弱くなっています', rest: '1時間走行しました。休憩しませんか', onroute: 'ルートに戻りました', toll: 'まもなく料金所です',
-  lane_rightonly: '右折専用レーンがあります', lane_leftonly: '左折専用レーンがあります', lane_right: '右側の車線をお進みください', lane_left: '左側の車線をお進みください',
+  via: '経由地です', lane_rightonly: '右折専用レーンがあります', lane_leftonly: '左折専用レーンがあります', lane_right: '右側の車線をお進みください', lane_left: '左側の車線をお進みください',
 };
 const SOUND_DIR = 'sounds/';
 let sound = store.get('sound', 'voice'), spoken = {}, wakeLock = null, actx = null;
@@ -1404,6 +1602,7 @@ async function announce(dist, acts, strong, text, more = [], soft = false) {
 // 案内の種類 → 動作の音声の候補
 function actsFor(m) {
   const T = m.type, L = /left/.test(m.icon), Rt = /right/.test(m.icon);
+  if (m.icon === 'via') return ['via'];
   if (m.icon === 'arrive') return m.type === 5 ? ['dest_right', 'arrive'] : m.type === 6 ? ['dest_left', 'arrive'] : ['arrive'];
   if ([20, 21, 'off ramp'].includes(T)) return [L ? 'exit_left' : 'exit_right', 'exit'];
   if ([22, 23, 24, 'fork'].includes(T)) return [L ? 'fork_left' : Rt ? 'fork_right' : 'fork_straight', L ? 'sleft' : Rt ? 'sright' : 'straight'];
@@ -1593,6 +1792,10 @@ function onMove() {
   if (offCount >= 2 && !simTimer) announce(null, ['onroute'], false, 'ルートに戻りました', [], true);   // 外れかけて戻った
   offCount = 0;
 
+  // 経由地を通り過ぎたら、探し直しのときに入れないように外す
+  { const passed = route.mans.filter(x => x.icon === 'via' && x.at < s.along - 20);
+    const newly = passed.filter(x => x.viaObj && vias.includes(x.viaObj));
+    if (newly.length) { vias = vias.filter(v => !newly.some(x => x.viaObj === v)); renderVias(); toast('経由地を通過しました', 2000); } }
   const rest = route.dist - s.along, nowT = timeAt(s.along);
   // 実際に進んでいる速さで残り時間を補正（渋滞にはまっていれば延びる）。試すときは使わない
   if (!simTimer) { samples.push({t: Date.now(), a: s.along}); while (samples.length && Date.now() - samples[0].t > 600000) samples.shift(); }
