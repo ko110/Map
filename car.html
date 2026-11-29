@@ -311,8 +311,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 9;
-const APP_NEWS = ['案内中に現在の速度（km/h）を左下に表示', '所要時間を渋滞なしの計算に変更（案内中は実際の進み具合で補正）'];
+const APP_VER = 10;
+const APP_NEWS = ['sounds フォルダに音声ファイルがあれば、ファイルだけで案内（声が混ざらない）', 'ファイルが無い案内は方向ごとのチャイム', '案内中に現在の速度を表示・所要時間は渋滞なしで計算'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -951,6 +951,7 @@ const SOUND_DIR = 'sounds/';
 let sound = store.get('sound', 'voice'), spoken = {}, wakeLock = null, actx = null;
 if (!SND[sound]) sound = 'voice';
 const buffers = {};          // 名前 → AudioBuffer（無いファイルは null）
+const hasFiles = () => Object.values(buffers).some(Boolean);
 let loading = null, playEnd = 0;
 function renderVoice() { $('voiceBtn').innerHTML = SND[sound].ic; $('voiceBtn').style.opacity = sound === 'off' ? .5 : 1; }
 renderVoice();
@@ -965,7 +966,8 @@ function prepAudio() {   // タップの直後に呼ぶ（iPhone は音を鳴ら
     src.buffer = b; src.connect(actx.destination); src.start(0);
   } catch (e) {}
   if (sound === 'voice' && !loading) loading = loadClips();
-  if (sound === 'voice') askPiper();
+  // 音声ファイルが1つでもあれば、ファイルだけで案内する（声が混ざらないように）。無ければブラウザ内の音声合成
+  if (sound === 'voice') loading.then(() => { if (!hasFiles()) askPiper(); });
 }
 async function loadClips() {
   await Promise.all(Object.keys(CLIPS).map(async k => {
@@ -1099,7 +1101,7 @@ function prefetchFor(m, hw) {
 async function announce(dist, acts, strong, text) {
   if (sound === 'off' || !actx) return;
   let online = null;
-  if (sound === 'voice' && text && piper) {
+  if (sound === 'voice' && text && piper && !hasFiles()) {
     // 作っておいた音声を待つのは最大 1.5 秒まで（遅れて喋るより、チャイムのほうがいい）
     online = await Promise.race([getTTS(text), new Promise(r => setTimeout(() => r(null), 1500))]);
   }
@@ -1174,7 +1176,7 @@ function startNav(sim) {
   keepAwake(true); prepAudio();
   setFollow(true);
   announce(null, ['start'], false, '案内を開始します');
-  if (sound === 'voice') setTimeout(() => { if (navigating) toast(piper ? '音声：ブラウザ内の音声合成で案内中' : piperLoading && !piperFailed ? '音声データを準備中です。それまではチャイムで案内します' : '音声：チャイムで案内中', 3500); }, 8000);
+  if (sound === 'voice') setTimeout(() => { if (navigating) toast(hasFiles() ? '音声：音声ファイルで案内中' : piper ? '音声：ブラウザ内の音声合成で案内中' : piperLoading && !piperFailed ? '音声データを準備中です。それまではチャイムで案内します' : '音声：チャイムで案内中', 3500); }, 8000);
   $('speedBtn').classList.toggle('hide', !sim);
   if (sim) {
     simDist = 0; simMul = 1; $('speedBtn').textContent = '×1';
