@@ -434,8 +434,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 33;
-const APP_NEWS = ['SA・PA をルート画面の一覧に早く出すように（まず出して、あとから正確に直す）', '案内中の縮尺：一般道 100m・高速 200m', '「マナーモードでも鳴らす」の切り替え'];
+const APP_VER = 34;
+const APP_NEWS = ['トンネルなどで GPS が途切れたときの推測を、最大5分 → 最大30分に（長いトンネル用）'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1906,11 +1906,11 @@ $('endBtn').addEventListener('click', endNav);
 const minor = m => m.type === 7 || m.type === 8 || m.type === 'new name' || (m.type === 'continue' && m.icon === 'straight');
 const nextMan = along => route.mans.find(m => m.at > along + 8 && !minor(m) && m.icon !== 'start');
 
-// トンネルなどで GPS が 3 秒以上途切れたら、直前の速さでルート上を進める（最大 5 分）
+// トンネルなどで GPS が 3 秒以上途切れたら、直前の速さでルート上を進める（最大 30 分）
 setInterval(() => {
   if (!navigating || simTimer || !route || !lastFix) return;
   const lost = Date.now() - lastFix;
-  if (lost < 3000 || lost > 300000 || goodSpeed < 1.5) return;
+  if (lost < 3000 || lost > 1800000 || goodSpeed < 1.5) return;   // 長いトンネルもあるので最大30分
   if (!dr) { dr = {along: curAlong}; $('drBadge').classList.remove('hide'); announce(null, ['gps_weak'], false, 'GPSの電波が弱くなっています', [], true); }
   dr.along = Math.min(dr.along + goodSpeed, route.dist - 5);
   setMe(pointAt(dr.along), null, goodSpeed);
