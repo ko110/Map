@@ -208,8 +208,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 1;
-const APP_NEWS = ['カーナビ風の新しい画面（MapLibre GL JS）', '高速道路を強調した地図・3Dの案内視点・昼夜切り替え', '国土地理院の住所検索・Valhalla のルート・大きい分岐バナー'];
+const APP_VER = 2;
+const APP_NEWS = ['ルートの線が道路の下に隠れていたのを修正', '「ファミマ」「スタバ」などの略し方でも検索できるように', '音を「音声／通知音のみ／音なし」から選べるように'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -340,18 +340,22 @@ function addRouteLayers() {
     map.addSource('route', {type: 'geojson', data: lineGeo(route ? route.coords : [])});
     map.addSource('ahead', {type: 'geojson', data: lineGeo([])});
   }
-  const firstSym = (map.getStyle().layers.find(l => l.type === 'symbol') || {}).id;
+  // 一番上の道路の線より上で、その次の文字（地名など）より下に描く
+  const ls = map.getStyle().layers;
+  let lastRoad = -1;
+  ls.forEach((l, i) => { if (l['source-layer'] === 'transportation' && l.type === 'line') lastRoad = i; });
+  const firstSym = (ls.slice(lastRoad + 1).find(l => l.type === 'symbol') || {}).id;
   const add = (id, src, color, w, op = 1) => {
     if (map.getLayer(id)) return;
     map.addLayer({id, type: 'line', source: src, layout: {'line-cap': 'round', 'line-join': 'round'},
       paint: {'line-color': color, 'line-opacity': op, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, w * .5, 15, w, 18, w * 2]}}, firstSym);
   };
-  add('route-casing', 'route', '#1e3a8a', 13, .9);
-  add('route-line', 'route', '#60a5fa', 8);
-  add('ahead-line', 'ahead', '#3b82f6', 8);
+  add('route-casing', 'route', '#ffffff', 15, .95);
+  add('route-line', 'route', '#2563eb', 10);
+  add('ahead-line', 'ahead', '#1d4ed8', 10);
   if (route) { map.getSource('route').setData(lineGeo(route.coords)); }
 }
-const lineGeo = c => ({type: 'Feature', geometry: {type: 'LineString', coordinates: c.length > 1 ? c : []}, properties: {}});
+const lineGeo = c => ({type: 'FeatureCollection', features: c.length > 1 ? [{type: 'Feature', geometry: {type: 'LineString', coordinates: c}, properties: {}}] : []});
 
 // ===== 現在地 =====
 let me = null, heading = 0, speed = 0, follow = true, navigating = false, watchId = null, lastFix = null;
@@ -416,7 +420,16 @@ $('q').addEventListener('compositionend', () => $('q').dispatchEvent(new Event('
 $('clearQ').onclick = () => { $('q').value = ''; $('clearQ').classList.add('hide'); showList(''); $('q').focus(); };
 $('f').onsubmit = e => { e.preventDefault(); clearTimeout(sugT); const q = $('q').value.trim(); if (q) suggest(q); $('q').blur(); };
 
-async function suggest(q) {
+// よくある略し方 → 正式名（お店の検索は正式名でないとヒットしにくいため）
+const ALIAS = [
+  [/ファミマ/g, 'ファミリーマート'], [/セブイレ|セブンイレブン/g, 'セブン-イレブン'], [/^セブン$/, 'セブン-イレブン'],
+  [/スタバ/g, 'スターバックス'], [/マクド|^マック$/g, 'マクドナルド'], [/ドンキ(?!ホーテ)/g, 'ドン・キホーテ'], [/ミスド/g, 'ミスタードーナツ'],
+  [/ケンタ(?!ッキー)/g, 'ケンタッキーフライドチキン'], [/セコマ/g, 'セイコーマート'], [/サイゼ(?!リヤ)/g, 'サイゼリヤ'], [/デニーズ/g, 'デニーズ'],
+  [/ロイホ/g, 'ロイヤルホスト'], [/ガソスタ/g, 'ガソリンスタンド'], [/コメダ(?!珈琲)/g, 'コメダ珈琲'], [/ミニスト(?!ップ)/g, 'ミニストップ'],
+];
+const expand = q => ALIAS.reduce((t, [re, to]) => t.replace(re, to), q);
+async function suggest(q0) {
+  const q = expand(q0);
   const seq = ++sugSeq, c = center();
   let gsi = [], poi = [], done = 0;
   const render = () => {
@@ -644,14 +657,44 @@ const ICON = {
 };
 
 // ===== 音声・画面点灯（Wake Lock） =====
-let voiceOn = store.get('voice', true), spoken = {}, wakeLock = null;
-const VOICE_ON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
-const VOICE_OFF = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
-function renderVoice() { $('voiceBtn').innerHTML = voiceOn ? VOICE_ON : VOICE_OFF; }
+// 音：Safari の読み上げは他のアプリの音楽を止めてしまうので、「通知音のみ」（音楽と一緒に鳴る短い音）も選べる
+const SND = {
+  voice: {label: '音声案内', ic: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>'},
+  chime: {label: '通知音のみ（音楽を止めにくい）', ic: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm-2 15a2 2 0 0 0 4 0z"/></svg>'},
+  off: {label: '音なし', ic: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>'},
+};
+let sound = store.get('sound', 'voice'), spoken = {}, wakeLock = null, actx = null;
+if (!SND[sound]) sound = 'voice';
+function renderVoice() { $('voiceBtn').innerHTML = SND[sound].ic; $('voiceBtn').style.opacity = sound === 'off' ? .5 : 1; }
 renderVoice();
-$('voiceBtn').onclick = () => { voiceOn = !voiceOn; store.set('voice', voiceOn); renderVoice(); try { speechSynthesis.cancel(); } catch (e) {} toast(voiceOn ? '音声案内オン' : '音声案内オフ', 1200); };
-function speak(t) {
-  if (!voiceOn) return;
+function prepAudio() {   // タップの直後に呼ぶ（iPhone は音の準備にタップが必要）
+  try { if (navigator.audioSession) navigator.audioSession.type = sound === 'chime' ? 'ambient' : 'auto'; } catch (e) {}
+  if (sound !== 'chime') return;
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {}
+}
+function chime(strong) {   // ポンッ（直前はポンポンッ）
+  if (!actx) return;
+  try {
+    const t = actx.currentTime;
+    (strong ? [[988, 0], [1319, .16]] : [[1047, 0]]).forEach(([hz, d]) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sine'; o.frequency.value = hz;
+      g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.4, t + d + .015); g.gain.exponentialRampToValueAtTime(.001, t + d + .35);
+      o.connect(g).connect(actx.destination); o.start(t + d); o.stop(t + d + .4);
+    });
+  } catch (e) {}
+}
+$('voiceBtn').onclick = () => {
+  const order = ['voice', 'chime', 'off'];
+  sound = order[(order.indexOf(sound) + 1) % 3];
+  store.set('sound', sound); renderVoice(); prepAudio();
+  try { speechSynthesis.cancel(); } catch (e) {}
+  toast(SND[sound].label, 2000);
+  if (sound === 'chime') chime(false);
+};
+function speak(t, strong) {
+  if (sound === 'off') return;
+  if (sound === 'chime') { chime(strong); return; }
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'ja-JP'; u.rate = 1.05; speechSynthesis.speak(u); } catch (e) {}
 }
 async function keepAwake(on) {
@@ -672,7 +715,7 @@ function startNav(sim) {
   openSheet(null);
   $('search').classList.add('hide'); $('banner').classList.remove('hide'); $('navbar').classList.remove('hide');
   requestAnimationFrame(() => document.documentElement.style.setProperty('--navbar', $('navbar').offsetHeight + 'px'));
-  keepAwake(true);
+  keepAwake(true); prepAudio();
   setFollow(true);
   speak('案内を開始します');                                  // iPhone はタップ直後に一度話させておく必要がある
   if (sim) {
@@ -759,7 +802,7 @@ function onMove() {
       const lead = th >= 1000 ? `${th / 1000}キロ先、` : th <= 50 ? 'まもなく、' : `およそ${th}メートル先、`;
       const where = [...m.name, ...m.branch].join('、');
       const tw = m.toward.length ? '、' + m.toward.join('、') + '方面です' : 'です';
-      speak(lead + (where ? where + '、' : '') + m.action + tw);
+      speak(lead + (where ? where + '、' : '') + m.action + tw, th <= 200);
       break;
     }
   }
