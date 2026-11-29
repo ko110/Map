@@ -571,8 +571,8 @@ document.querySelectorAll('#modes button').forEach(b => {
 });
 
 // ===== 版と更新内容（開いたときに2秒ほど表示）=====
-const APP_VER = 22;
-const APP_NEWS = ['検索を強化：「ローソン」で近くのローソンを近い順に', '「コンビニ」「トイレ」「薬局」など種類の言葉でも近くを表示', '名前の一部（例：牛川）でも近くのお店・施設を表示'];
+const APP_VER = 23;
+const APP_NEWS = ['検索の候補に支店名（ローソン 〇〇店など）を表示', 'お店の検索が時間切れになっていたのを修正'];
 {
   const el = $('news');
   el.innerHTML = `<b>v${APP_VER} を表示中</b><ul>${APP_NEWS.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
@@ -852,10 +852,39 @@ async function suggest(q) {
   try {
     const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lat=${c[0]}&lon=${c[1]}&bbox=122,20,154,46`;
     const j = await (await fetch(url)).json();
-    geo = j.features.map(f => ({p: [f.geometry.coordinates[1], f.geometry.coordinates[0]], name: photonName(f.properties), sub: photonSub(f.properties)}))
+    geo = j.features.map(f => ({p: [f.geometry.coordinates[1], f.geometry.coordinates[0]], name: photonName(f.properties), sub: photonSub(f.properties),
+      osm: f.properties.osm_id ? {type: {N: 'node', W: 'way', R: 'relation'}[f.properties.osm_type], id: f.properties.osm_id} : null,
+      poi: /^(shop|amenity|tourism|leisure)$/.test(f.properties.osm_key || '')}))
       .filter(x => x.name).sort((x, y) => hav(c, x.p) - hav(c, y.p));   // 近い順
     render();
+    if (await addBranches(geo.filter(x => x.poi))) render();
   } catch (e) { /* 候補が取れなくても Enter の検索は使える */ }
+}
+
+// 支店名の付け足し：地名検索の結果のうちお店のものは、OpenStreetMap の番号から支店名・営業時間を取り直す
+async function addBranches(items) {
+  const ok = items.filter(x => x.osm && x.osm.type && x.osm.id).slice(0, 25);
+  if (!ok.length) return false;
+  const by = {node: [], way: [], relation: []};
+  ok.forEach(x => by[x.osm.type] && by[x.osm.type].push(x.osm.id));
+  const q = Object.entries(by).filter(([, v]) => v.length).map(([k, v]) => `${k === 'relation' ? 'rel' : k}(id:${v.join(',')});`).join('');
+  try {
+    const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(`[out:json][timeout:10];(${q});out tags;`)});
+    if (!res.ok) return false;
+    const j = await res.json();
+    let changed = false;
+    for (const el of j.elements) {
+      const x = ok.find(y => y.osm.id === el.id && y.osm.type === el.type);
+      const t = el.tags || {};
+      if (!x) continue;
+      if (t.branch && !x.name.includes(t.branch)) { x.name = (t.name || x.name) + ' ' + t.branch; changed = true; }
+      x.tags = {...(x.tags || {}), ...t};
+      const cat = t.shop === 'convenience' ? CATS[0] : t.amenity === 'fuel' ? CATS.find(c => c.id === 'fuel') : t.amenity === 'cafe' ? CATS.find(c => c.id === 'cafe')
+        : /restaurant|fast_food/.test(t.amenity || '') ? CATS.find(c => c.id === 'food') : t.amenity === 'parking' ? CATS.find(c => c.id === 'parking') : null;
+      if (cat && !x.icon) { const br = t.shop === 'convenience' ? brandOf(t) : null; x.icon = cat.ic; x.color = br ? br.c : cat.c; changed = true; }
+    }
+    return changed;
+  } catch (e) { return false; }
 }
 
 // 近くのお店・施設を OpenStreetMap から直接探す（チェーン名／種類の言葉／名前の一部）
@@ -900,7 +929,7 @@ async function localSearch(q, c) {
   if (ch) {
     const rest = q.replace(ch[0], '').replace(/[店\s　]+$/g, '').trim();
     if (rest) { const r = await chainSearch(q, c); localCache.set(key, r); return r; }
-    body = `nwr[~"^(name|brand|brand:ja)$"~"${ch[1]}",i](around:25000,${ll});`;
+    body = `nwr["brand"~"${ch[1]}",i](around:15000,${ll});nwr["name"~"${ch[1]}",i](around:15000,${ll});`;
   } else if (kind) {
     body = kind[1].split(';').map(x => `${x}(around:5000,${ll});`).join('');
     catId = kind[2];
@@ -910,7 +939,7 @@ async function localSearch(q, c) {
     body = `nwr["name"~"${e}",i](around:20000,${ll});nwr["branch"~"${e}",i](around:20000,${ll});`;
   }
   const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST',
-    body: 'data=' + encodeURIComponent(`[out:json][timeout:12];(${body});out center tags 60;`)});
+    body: 'data=' + encodeURIComponent(`[out:json][timeout:25];(${body});out center tags 80;`)});
   if (!res.ok) throw new Error(res.status);
   const j = await res.json();
   const r = j.elements.map(el => localItem(el, catId)).filter(Boolean)
@@ -942,11 +971,13 @@ $('f').onsubmit = async e => {
         .filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(' ');
       return {p: [+r.lat, +r.lon], name: r.name || r.display_name.split(',')[0],
         sub: area || r.display_name.split(',').slice(1).reverse().join(' ').replace(/^\s*日本\s*/, '').replace(/\b\d{3}-?\d{4}\b/, '').trim(),
-        tags: r.extratags || null};
+        tags: r.extratags || null, osm: r.osm_type && r.osm_id ? {type: r.osm_type, id: r.osm_id} : null,
+        poi: /^(shop|amenity|tourism|leisure)$/.test(r.category || '')};
     }).sort((x, y) => hav(c, x.p) - hav(c, y.p));
+    await addBranches(geo.filter(x => x.poi));
     // チェーン店の検索結果を先に。同じ場所（50m以内・同じ名前）は1つにまとめる
     listItems = [...chain, ...geo.filter(g => !chain.some(x => hav(x.p, g.p) < 50))];
-    showList(listItems.map((x, i) => resRow(i, PIN, '', x.name, x.sub, kmFrom(x.p))).join(''));
+    showList(listItems.map((x, i) => resRow(i, x.icon || PIN, x.icon ? 'cat' : '', x.name, x.sub, kmFrom(x.p), x.color)).join(''));
   } catch (err) { toast('検索に失敗しました。通信状態を確認してください'); }
 };
 map.on('click', () => { if (!$('results').classList.contains('hide')) hideList(); });
@@ -983,16 +1014,16 @@ async function chainSearch(q, c) {
   const ch = CHAINS.find(x => x[0].test(q));
   if (!ch) return [];
   const rest = reEsc(q.replace(ch[0], '').replace(/[店\s　]+$/g, '').replace(/^[\s　]+/, '').trim());
-  const name = `[~"^(name|brand|brand:ja)$"~"${ch[1]}",i]`;
+  const nm = `["name"~"${ch[1]}",i]`, bd = `["brand"~"${ch[1]}",i]`;
   let anchor = null, parts = [];
   if (rest) {
     anchor = await geocodeOne(rest, c);
     const alt = [rest, rest.length >= 4 ? rest.slice(2) : ''].filter(Boolean).join('|');
-    parts.push(`nwr${name}[~"^(name|branch)$"~"${alt}"](around:80000,${c[0]},${c[1]});`);
-    if (anchor) parts.push(`nwr${name}(around:3000,${anchor[0]},${anchor[1]});`);
-  } else parts.push(`nwr${name}(around:10000,${c[0]},${c[1]});`);
+    parts.push(`nwr["branch"~"${alt}"]${nm}(around:60000,${c[0]},${c[1]});`, `nwr["name"~"${alt}"]${bd}(around:60000,${c[0]},${c[1]});`);
+    if (anchor) parts.push(`nwr${nm}(around:3000,${anchor[0]},${anchor[1]});`, `nwr${bd}(around:3000,${anchor[0]},${anchor[1]});`);
+  } else parts.push(`nwr${nm}(around:10000,${c[0]},${c[1]});`, `nwr${bd}(around:10000,${c[0]},${c[1]});`);
   const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST',
-    body: 'data=' + encodeURIComponent(`[out:json][timeout:20];(${parts.join('')});out center tags 40;`)});
+    body: 'data=' + encodeURIComponent(`[out:json][timeout:25];(${parts.join('')});out center tags 60;`)});
   if (!res.ok) return [];
   const j = await res.json();
   const base = anchor || c;
@@ -1002,7 +1033,8 @@ async function chainSearch(q, c) {
     const nm = (t.name || t.brand || '') + (t.branch && !(t.name || '').includes(t.branch) ? ' ' + t.branch : '');
     const addr = [t['addr:province'], t['addr:city'], t['addr:suburb'] || t['addr:quarter'], t['addr:neighbourhood']].filter(Boolean).join(' ');
     return {p: [lat, lon], name: nm || 'お店', sub: addr || (rest ? rest + ' 付近' : ''), tags: t};
-  }).filter(Boolean).sort((a, b) => hav(base, a.p) - hav(base, b.p)).slice(0, 15);
+  }).filter(Boolean).filter((x, i, arr) => arr.findIndex(y => hav(y.p, x.p) < 30) === i)
+    .sort((a, b) => hav(base, a.p) - hav(base, b.p)).slice(0, 15);
 }
 
 // ===== お店・施設（Overpass API） =====
