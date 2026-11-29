@@ -321,18 +321,25 @@ body.sheet #styleBtn,body.nav #styleBtn{display:none}
 #voiceBtn.off{color:var(--sub)}
 /* 横向き */
 @media (orientation: landscape) and (max-height: 600px) {
-  :root{--side:min(400px,44vw);--nside:min(320px,36vw);--sl:calc(env(safe-area-inset-left) + 10px);--sr:calc(env(safe-area-inset-right) + 10px)}
+  :root{--side:min(400px,44vw);--nside:min(280px,34vw);--sl:calc(env(safe-area-inset-left) + 10px);--sr:calc(env(safe-area-inset-right) + 10px)}
   #search{left:var(--sl);right:auto;width:var(--side);top:10px}
   #sheet,#poiSheet,#sheetMini,#saPanel,#rlPanel{left:var(--sl);right:auto;width:var(--side);bottom:10px;border-radius:18px;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);overflow:auto;padding-bottom:12px}
   #saveMenu{justify-content:flex-start}
   #saveMenu .menu{width:var(--side);margin-left:var(--sl);border-radius:18px;margin-bottom:10px}
   #navTop{left:var(--sl);right:auto;width:var(--nside);top:10px}
-  #junc{position:fixed;right:var(--sr);top:10px;width:min(320px,34vw)}
+  #junc .dia{height:clamp(80px,24vh,110px)}
+  #junc .jf{padding:6px 12px 6px}
+  #jDist{font-size:20px}
   body.junc{--gh:inherit}
   body.junc #gScroll{height:var(--gh)}
   body.junc .gc{height:100%}
   #navbar{left:var(--sl);right:auto;width:var(--nside);bottom:10px;border-radius:18px;padding:8px 12px 8px}
   .nrow2{margin-top:6px}
+  .nrow{gap:6px}
+  #nTime{font-size:19px}
+  #nSub{font-size:12px;white-space:nowrap}
+  #shareBtn,#voiceBtn{width:38px;height:38px}
+  #endBtn{height:38px;padding:0 12px;white-space:nowrap;flex:none}
   #recenter,body.sheet #recenter,body.mini #recenter,body.nav #recenter{right:var(--sr);bottom:10px}
   #styleBtn,body.mini #styleBtn{right:var(--sr);bottom:70px}
   #rotBtn{right:var(--sr);bottom:70px}
@@ -1417,11 +1424,12 @@ function showJunc(s, idx, toNext, limit, city) {
     sign.classList.toggle('hide', !txt);
     $('jName').textContent = spotOf(s) || stepText(s);
     $('junc').classList.remove('hide');
+    layoutNav();
   }
   $('jDist').textContent = fmtDist(toNext);
   $('jBar').style.width = Math.max(0, Math.min(100, toNext / limit * 100)) + '%';
 }
-function hideJunc() { juncShown = null; $('junc').classList.add('hide'); document.body.classList.remove('junc'); }
+function hideJunc() { juncShown = null; $('junc').classList.add('hide'); document.body.classList.remove('junc'); if (navigating) layoutNav(); }
 
 // ===== 音声・画面点灯 =====
 // 音声：Safari の読み上げは他のアプリの音楽を止めてしまうため、「通知音のみ」も選べるようにする
@@ -1545,20 +1553,25 @@ function navZoom() {
 const landQ = window.matchMedia ? matchMedia('(orientation: landscape) and (max-height: 600px)') : null;
 const isLandscape = () => !!(landQ && landQ.matches);
 window.addEventListener('resize', () => { if (navigating && follow) setTimeout(() => followView(false), 200); });
+// 帯の高さ：横向きは「画面の高さ − 下のバー −（分岐の図）− 余白」
+function layoutNav() {
+  const br = $('navbar').getBoundingClientRect(), root = document.documentElement.style;
+  if (isLandscape()) {
+    const jh = document.body.classList.contains('junc') ? $('junc').offsetHeight + 8 : 0;
+    root.setProperty('--gh', Math.max(96, Math.round(window.innerHeight - br.height - 40 - jh)) + 'px');
+  } else {
+    root.removeProperty('--gh');
+    root.setProperty('--navbar', Math.round(window.innerHeight - br.top) + 'px');
+  }
+}
 function followView(animate = true) {
   if (!me) return;
   const z = navZoom();
   if (map.getZoom() !== z) map.setZoom(z, {animate: false});
   const sz = map.getSize();
+  layoutNav();
   const tr = $('navTop').getBoundingClientRect(), br = $('navbar').getBoundingClientRect();
   const land = isLandscape();
-  if (land) {
-    // 横向き：帯の高さ ＝ 画面の高さ − 下のバー − 余白
-    document.documentElement.style.setProperty('--gh', Math.max(120, Math.round(window.innerHeight - br.height - 40)) + 'px');
-  } else {
-    document.documentElement.style.removeProperty('--gh');
-    document.documentElement.style.setProperty('--navbar', Math.round(window.innerHeight - br.top) + 'px');
-  }
   // 地図が見えている範囲（縦向き：上の帯と下のバーの間／横向き：左のパネルの右側）
   const x0 = land ? tr.right : 0, x1 = sz.x, y0 = land ? 0 : tr.bottom, y1 = land ? sz.y : br.top;
   const P = L.point((x0 + x1) / 2, y0 + (y1 - y0) * 0.72);   // 現在地を置きたい画面上の位置
