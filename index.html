@@ -139,7 +139,7 @@ body.mini #styleBtn{bottom:calc(var(--bot) + 178px)}
 .rl li.now{opacity:1}
 #guide{position:relative;padding:0!important;overflow:hidden}
 #gScroll{cursor:pointer;height:var(--gh)}
-:root{--gh:min(300px,36vh)}
+:root{--gh:min(220px,30vh)}
 body.junc{--gh:142px}
 body.junc #gScroll{height:auto}
 body.junc .gc{height:auto;padding:10px 14px}
@@ -198,6 +198,10 @@ body.junc .gc .gdest{margin-top:3px;font-size:15px}
 #junc{background:#2b3640;color:#fff;border-radius:20px;overflow:hidden;box-shadow:var(--shadow)}
 #junc .dia{position:relative;height:clamp(100px,15vh,140px)}
 #jDia,#jDia svg{position:absolute;inset:0;width:100%;height:100%}
+.lanes{position:absolute;left:8px;bottom:8px;display:flex;gap:3px;background:rgba(0,0,0,.45);padding:4px;border-radius:8px}
+.lanes span{position:relative;width:24px;height:26px;border-radius:4px;background:rgba(255,255,255,.12);color:rgba(255,255,255,.45)}
+.lanes span.ok{background:#3d8bfd;color:#fff}
+.lanes svg{position:absolute;inset:3px 2px;width:20px;height:20px}
 .sign{position:absolute;top:10px;max-width:56%;background:#0a7a3d;border:2px solid #fff;border-radius:6px;padding:4px 10px;font-size:16px;font-weight:800;line-height:1.25;box-shadow:0 2px 6px rgba(0,0,0,.4)}
 .sign small{font-size:11px;font-weight:700;margin-left:4px}
 .sign.l{left:10px}.sign.r{right:10px}.sign.c{left:50%;transform:translateX(-50%)}
@@ -317,17 +321,17 @@ body.sheet #styleBtn,body.nav #styleBtn{display:none}
 #voiceBtn.off{color:var(--sub)}
 /* 横向き */
 @media (orientation: landscape) and (max-height: 600px) {
-  :root{--side:min(400px,44vw);--sl:calc(env(safe-area-inset-left) + 10px);--sr:calc(env(safe-area-inset-right) + 10px)}
+  :root{--side:min(400px,44vw);--nside:min(320px,36vw);--sl:calc(env(safe-area-inset-left) + 10px);--sr:calc(env(safe-area-inset-right) + 10px)}
   #search{left:var(--sl);right:auto;width:var(--side);top:10px}
   #sheet,#poiSheet,#sheetMini,#saPanel,#rlPanel{left:var(--sl);right:auto;width:var(--side);bottom:10px;border-radius:18px;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);overflow:auto;padding-bottom:12px}
   #saveMenu{justify-content:flex-start}
   #saveMenu .menu{width:var(--side);margin-left:var(--sl);border-radius:18px;margin-bottom:10px}
-  #navTop{left:var(--sl);right:auto;width:var(--side);top:10px}
+  #navTop{left:var(--sl);right:auto;width:var(--nside);top:10px}
   #junc{position:fixed;right:var(--sr);top:10px;width:min(320px,34vw)}
   body.junc{--gh:inherit}
   body.junc #gScroll{height:var(--gh)}
   body.junc .gc{height:100%}
-  #navbar{left:var(--sl);right:auto;width:var(--side);bottom:10px;border-radius:18px;padding:8px 12px 8px}
+  #navbar{left:var(--sl);right:auto;width:var(--nside);bottom:10px;border-radius:18px;padding:8px 12px 8px}
   .nrow2{margin-top:6px}
   #recenter,body.sheet #recenter,body.mini #recenter,body.nav #recenter{right:var(--sr);bottom:10px}
   #styleBtn,body.mini #styleBtn{right:var(--sr);bottom:70px}
@@ -1056,7 +1060,7 @@ function buildRoute(r) {
     if (li > 0 && s.maneuver.type === 'depart') return;
     const st = instr(s);
     if (st.kind === 'arrive' && li < r.legs.length - 1) Object.assign(st, {kind: 'via', icon: 'arrive', action: '経由地に到着', viaNo: li + 1});
-    steps.push({at: acc, dist: s.distance, loc: s.maneuver.location, ...st}); acc += s.distance;
+    steps.push({at: acc, dist: s.distance, loc: s.maneuver.location, inter: (s.intersections || [])[0] || null, ...st}); acc += s.distance;
   }));
   const scale = cum[cum.length-1] / (acc || 1);
   steps.forEach(s => s.at *= scale);
@@ -1365,18 +1369,53 @@ function juncSVG(s) {
   }
   return `<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice">${mk}<rect width="320" height="200" fill="#2b3640"/>${body}</svg>`;
 }
+// 一般道の交差点：道の本数・角度をそのまま描き、進む道を青い矢印で示す（車線の情報があれば下に表示）
+function juncReal(s) {
+  const it = s.inter;
+  if (!it || !it.bearings || it.in == null || it.out == null) return juncSVG(s);
+  const G = '#56626e', E = '#7c8895', B = '#3d8bfd', cx = 160, cy = 105, R = 150;
+  const head = (it.bearings[it.in] + 180) % 360;                 // 進んでいる向き
+  const end = (b, r = R) => { const a = (b - head) * Math.PI / 180; return [cx + Math.sin(a) * r, cy - Math.cos(a) * r]; };
+  const roads = it.bearings.map(b => { const [x, y] = end(b); return `M${cx} ${cy}L${x.toFixed(1)} ${y.toFixed(1)}`; });
+  const road = d => `<path d="${d}" stroke="${E}" stroke-width="40" fill="none" stroke-linecap="round"/><path d="${d}" stroke="${G}" stroke-width="34" fill="none" stroke-linecap="round"/>`;
+  const [ox, oy] = end(it.bearings[it.out], 88);
+  const mk = `<defs><marker id="ah2" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto"><path d="M0 0L10 5L0 10z" fill="${B}"/></marker></defs>`;
+  const go = `<path d="M${cx} ${cy + 110}L${cx} ${cy}L${ox.toFixed(1)} ${oy.toFixed(1)}" stroke="${B}" stroke-width="16" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah2)"/>`;
+  return `<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid meet">${mk}${roads.map(road).join('')}<circle cx="${cx}" cy="${cy}" r="20" fill="${G}"/>${go}</svg>`;
+}
+function lanesHTML(s) {
+  const ln = s.inter && s.inter.lanes;
+  if (!ln || ln.length < 2) return '';
+  const ang = {straight: 0, 'slight right': 45, right: 90, 'sharp right': 135, uturn: 180, 'sharp left': -135, left: -90, 'slight left': -45, none: 0};
+  return `<div class="lanes">${ln.map(l => `<span class="${l.valid ? 'ok' : ''}">${(l.indications || ['none']).map(d =>
+    `<svg viewBox="0 0 24 24" style="transform:rotate(${ang[d] ?? 0}deg)"><path d="M12 21V5M7 10l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`).join('')}</span>`).join('')}</div>`;
+}
+// 一般道で「分かりづらい」交差点か
+function isTricky(st, gap) {
+  const it = st.inter;
+  if (['fork', 'merge', 'offramp', 'onramp'].includes(st.kind)) return true;
+  if (st.kind === 'round') return true;
+  if (!it || !it.bearings) return false;
+  const n = it.bearings.length;
+  if (n >= 5) return true;                                          // 5本以上の道が集まる交差点
+  if (/slight|sharp/.test(st.mod) && n >= 4) return true;           // 斜めに曲がる交差点
+  if (it.lanes && it.lanes.length >= 3) return true;                // 車線を選ぶ必要がある
+  if (st.kind === 'turn' && gap < 150) return true;                 // 曲がってすぐまた曲がる
+  return false;
+}
+
 let juncShown = null;
-function showJunc(s, idx, toNext, limit) {
+function showJunc(s, idx, toNext, limit, city) {
   if (juncShown !== idx) {
     juncShown = idx; document.body.classList.add('junc');
-    $('jDia').innerHTML = juncSVG(s);
+    $('jDia').innerHTML = (city ? juncReal(s) : juncSVG(s)) + lanesHTML(s);
     const sign = $('jSign');
-    const txt = s.dest || (s.hw || s.kind !== 'turn' ? s.road : '');
+    const txt = s.dest || s.road || '';
     sign.className = 'sign ' + (s.kind === 'fork' || s.kind === 'offramp' || s.kind === 'onramp' || s.kind === 'merge'
       ? (s.side === 'left' ? 'l' : s.side === 'right' ? 'r' : 'c') : (s.side === 'left' ? 'l' : s.side === 'right' ? 'r' : 'c'));
     sign.innerHTML = txt ? `${esc(txt)}${s.dest ? '<small>方面</small>' : ''}` : '';
     sign.classList.toggle('hide', !txt);
-    $('jName').textContent = s.jct || stepText(s);
+    $('jName').textContent = spotOf(s) || stepText(s);
     $('junc').classList.remove('hide');
   }
   $('jDist').textContent = fmtDist(toNext);
@@ -1687,8 +1726,12 @@ function onMove() {
 
   // 分岐の図：高速道路の分岐・出口・入口の手前（1km）だけ。一般道では出さない
   const hwJunc = mode === 'car' && ['fork', 'offramp', 'onramp', 'merge'].includes(next.kind) && (next.hw || onHw);
-  const limit = 1000;
-  if (hwJunc && toNext <= limit) showJunc(next, idx, toNext, limit);
+  // 一般道でも分かりづらい交差点は、250m 手前から交差点の形を表示
+  const after = route.steps.slice(idx + 1).find(x => x.kind !== 'straight');
+  const gap = after ? (after.at - next.at) * f : Infinity;
+  const cityJunc = !hwJunc && !onHw && mode === 'car' && !['arrive', 'via', 'depart'].includes(next.kind) && isTricky(next, gap);
+  if (hwJunc && toNext <= 1000) showJunc(next, idx, toNext, 1000, false);
+  else if (cityJunc && toNext <= 250) showJunc(next, idx, toNext, 250, true);
   else if (juncShown !== null) hideJunc();
 
   const ths = mode !== 'car' ? [200, 40] : onHw ? [2000, 1000, 400] : [500, 200, 40];
