@@ -166,6 +166,9 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 .nbtn{flex:none;width:48px;height:48px;border-radius:50%;background:var(--card2);display:grid;place-items:center}
 #endBtn{flex:none;height:52px;padding:0 22px;border-radius:26px;background:var(--hot);color:#fff;font-weight:800;touch-action:manipulation;position:relative;z-index:1}
 #speedBtn{font-weight:900;font-size:16px;color:var(--acc)}
+#spBox{position:fixed;z-index:15;left:12px;bottom:calc(var(--navbar,96px) + 44px);width:72px;height:72px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);border:3px solid var(--line);display:grid;place-items:center;align-content:center;color:var(--ink);line-height:1}
+#spBox b{font-size:28px;font-weight:900;font-variant-numeric:tabular-nums}
+#spBox small{font-size:11px;color:var(--sub);margin-top:2px}
 #drBadge{position:absolute;left:16px;top:-30px;background:var(--warn);color:#111;font-size:13px;font-weight:800;border-radius:10px;padding:3px 10px}
 #navbar{position:fixed}
 .nbtn{touch-action:manipulation}
@@ -201,6 +204,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   #locBtn,body.nav #locBtn,body.sheeton #locBtn{bottom:12px}
   #zoomBox,body.nav #zoomBox,body.sheeton #zoomBox{bottom:140px}
   #recenter{left:auto;right:80px;transform:none;bottom:12px}
+  #spBox{left:calc(env(safe-area-inset-left) + min(340px,40vw) + 20px);bottom:12px}
 }
 </style>
 </head>
@@ -280,6 +284,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <button id="endBtn">終了</button>
 </div>
 
+<div id="spBox" class="hide"><b id="spNow">0</b><small>km/h</small></div>
 <button id="recenter" class="hide">
   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 19-7-4-7 4z"/></svg>現在地に戻る
 </button>
@@ -306,8 +311,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 8;
-const APP_NEWS = ['外部サーバーを使わず、ブラウザ内で日本語の音声を作って再生（初回のみ約60MB）', '音声が使えないときは方向ごとのチャイム（右：ピロリン／左：ポロロン／高速分岐：ピンポーン）'];
+const APP_VER = 9;
+const APP_NEWS = ['案内中に現在の速度（km/h）を左下に表示', '所要時間を渋滞なしの計算に変更（案内中は実際の進み具合で補正）'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -471,6 +476,7 @@ function setMe(p, hd, spd) {
   if (hd != null && !isNaN(hd) && speed > 1.5) heading = hd;
   else if (prev && hav(prev, me) > 3) heading = bearingOf(prev, me);
   meMarker.setLngLat(me).setRotation(heading);
+  $('spNow').textContent = Math.round(speed * 3.6 * (simTimer ? simMul : 1));   // 時速（試すときは倍速ぶんも）
   if (!meOnMap) { meMarker.addTo(map); meOnMap = true; if (!navigating) map.jumpTo({center: me, zoom: 15}); }
   if (navigating) onMove();
 }
@@ -617,7 +623,7 @@ $('plRoute').onclick = () => place && planRoute(place);
 
 // ===== ルート検索：Valhalla（方面・出口名）→ だめなら OSRM =====
 let route = null, dest = null, lastReq = 0;
-const ETA_CITY = 1.6, ETA_HW = 1.1;   // 所要時間の補正（信号待ち・混雑のぶん。一般道 ×1.6・高速 ×1.1）
+const ETA_CITY = 1, ETA_HW = 1;   // 所要時間の補正：いまは使わない（渋滞なしの時間）。案内中は実際の進み具合で補正する
 function decode6(str) {
   const out = []; let i = 0, lat = 0, lon = 0;
   while (i < str.length) {
@@ -1161,7 +1167,7 @@ function startNav(sim) {
   navigating = true; spoken = {}; offCount = 0; zoomAdj = 0;
   document.body.classList.add('nav');
   openSheet(null);
-  $('search').classList.add('hide'); $('navTop').classList.remove('hide'); $('navbar').classList.remove('hide');
+  $('search').classList.add('hide'); $('navTop').classList.remove('hide'); $('navbar').classList.remove('hide'); $('spBox').classList.remove('hide');
   if (routes.length > 1) { routes = [route]; if (map.getSource('alts')) map.getSource('alts').setData(lineGeo([])); }
   samples = []; setList(false); hideJunc();
   requestAnimationFrame(() => document.documentElement.style.setProperty('--navbar', $('navbar').offsetHeight + 'px'));
@@ -1184,7 +1190,7 @@ function stopNav() {
   navigating = false;
   clearInterval(simTimer); simTimer = null; dr = null; $('drBadge').classList.add('hide');
   document.body.classList.remove('nav');
-  $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide'); hideJunc(); setList(false); $('recenter').classList.add('hide'); $('speedBtn').classList.add('hide');
+  $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide'); hideJunc(); setList(false); $('recenter').classList.add('hide'); $('speedBtn').classList.add('hide'); $('spBox').classList.add('hide');
   keepAwake(false);
   map.easeTo({pitch: 0, bearing: 0, duration: 600});
 }
