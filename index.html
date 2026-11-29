@@ -35,6 +35,7 @@ svg{display:block}
 .bar{display:flex;align-items:center;gap:6px;background:var(--card);border-radius:28px;box-shadow:var(--shadow);padding:4px 6px 4px 16px;height:52px}
 .bar svg{flex:none;color:var(--sub)}
 #q{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--ink);padding:0 4px}
+#q::-webkit-search-cancel-button,#q::-webkit-search-decoration{-webkit-appearance:none;display:none}
 #clearQ{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--sub)}
 #chips{display:flex;gap:8px;overflow-x:auto;padding:10px 2px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 #chips::-webkit-scrollbar{display:none}
@@ -264,6 +265,8 @@ body.nav .leaflet-control-attribution,body.sheet .leaflet-control-attribution{di
 .sec-h{display:flex;justify-content:space-between;align-items:center;padding:10px 16px 4px;font-size:13px;color:var(--sub);font-weight:600;border-top:1px solid var(--line)}
 .sec-h .clr{color:var(--blue);font-size:13px;padding:4px 0}
 .res .pin.fav{color:#f2b600}
+.res .pin.cat{background:var(--c,#e8710a);color:#fff}
+.res .pin.cat svg{width:18px;height:18px}
 .res .pin.rec{color:var(--sub)}
 .hint{padding:8px 16px 10px;font-size:12px;color:var(--sub);border-top:1px solid var(--line)}
 
@@ -568,8 +571,8 @@ document.querySelectorAll('#modes button').forEach(b => {
 });
 
 // ===== 版と更新内容（開いたときに2秒ほど表示）=====
-const APP_VER = 21;
-const APP_NEWS = ['検索の候補を近い順に／「ローソン 豊橋牛川」のようなお店＋地名で探せる', 'ルート沿いで探す（寄り道の時間つき）', '駐車位置の記録・車まで戻る', '踏切・一時停止の注意', '到着時に営業中か表示', '走行の記録', '夜の案内中は暗い地図', '声で検索（使える端末のみ）'];
+const APP_VER = 22;
+const APP_NEWS = ['検索を強化：「ローソン」で近くのローソンを近い順に', '「コンビニ」「トイレ」「薬局」など種類の言葉でも近くを表示', '名前の一部（例：牛川）でも近くのお店・施設を表示'];
 {
   const el = $('news');
   el.innerHTML = `<b>v${APP_VER} を表示中</b><ul>${APP_NEWS.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
@@ -772,8 +775,8 @@ const STAR = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor
 const HOME = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z"/></svg>';
 const WORK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3h6a2 2 0 0 1 2 2v2h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3V5a2 2 0 0 1 2-2zm0 2v2h6V5z"/></svg>';
 let listItems = [];
-function resRow(i, icon, cls, name, sub, km) {
-  return `<button class="res" data-i="${i}"><span class="pin ${cls}">${icon}</span>
+function resRow(i, icon, cls, name, sub, km, color) {
+  return `<button class="res" data-i="${i}"><span class="pin ${cls}"${color ? ` style="--c:${color}"` : ''}>${icon}</span>
     <div><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>${km ? `<span class="km">${esc(km)}</span>` : ''}</button>`;
 }
 const kmFrom = p => me ? fmtDist(hav(me, p)) : '';
@@ -812,7 +815,7 @@ $('results').onclick = ev => {
   if (it.direct) goTo(it); else {
     const rows = me ? [['距離', esc(fmtDist(hav(me, it.p)))]] : [];
     if (it.tags && it.tags.opening_hours) rows.push(['営業時間', it.tags.opening_hours === '24/7' ? '<span class="open">24時間営業</span>' : esc(it.tags.opening_hours)]);
-    showPlace({p: it.p, name: it.name, sub: it.sub, rows, tags: it.tags || null});
+    showPlace({p: it.p, name: it.name, sub: it.sub, rows, tags: it.tags || null, icon: it.icon, color: it.color});
   }
 };
 function hideList() { $('results').classList.add('hide'); $('q').blur(); }
@@ -827,22 +830,94 @@ $('q').oninput = e => {
   const q = $('q').value.trim();
   if (!q) { showHome(); return; }
   if (q.length < 2) return;
-  sugT = setTimeout(() => suggest(q), 300);
+  sugT = setTimeout(() => suggest(q), 450);
 };
 $('q').addEventListener('compositionend', () => $('q').oninput({isComposing: false}));
 const photonName = pr => pr.name || [pr.street, pr.housenumber].filter(Boolean).join(' ') || pr.city || '';
 const photonSub = pr => [pr.state, pr.county, pr.city, pr.district, pr.locality, pr.street !== pr.name ? pr.street : ''].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' ');
+// 入力中の候補：①地名・住所（Photon、速い）をすぐ出し、②近くのお店・施設（OpenStreetMap を直接検索）が届いたら上に足す
 async function suggest(q) {
   const seq = ++sugSeq;
   const c = me || [map.getCenter().lat, map.getCenter().lng];
-  try {
-    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=12&lat=${c[0]}&lon=${c[1]}&bbox=122,20,154,46`;
-    const j = await (await fetch(url)).json();
+  let geo = [], local = null;
+  const render = () => {
     if (seq !== sugSeq || $('q').value.trim() !== q) return;
-    listItems = j.features.map(f => ({p: [f.geometry.coordinates[1], f.geometry.coordinates[0]], name: photonName(f.properties), sub: photonSub(f.properties)}))
+    const loc = local || [];
+    listItems = [...loc, ...geo.filter(g => !loc.some(x => hav(x.p, g.p) < 80))];
+    const rows = listItems.map((x, i) => resRow(i, x.icon || PIN, x.icon ? 'cat' : '', x.name, x.sub, kmFrom(x.p), x.color));
+    showList(rows.length || local === null
+      ? rows.join('') + `<div class="hint">${local === null ? '近くのお店を探しています…' : 'Enter で詳しく検索'}</div>` : '<div class="hint">見つかりませんでした。Enter で詳しく検索</div>');
+  };
+  localSearch(q, c).then(r => { local = r; render(); }).catch(() => { local = []; render(); });
+  try {
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lat=${c[0]}&lon=${c[1]}&bbox=122,20,154,46`;
+    const j = await (await fetch(url)).json();
+    geo = j.features.map(f => ({p: [f.geometry.coordinates[1], f.geometry.coordinates[0]], name: photonName(f.properties), sub: photonSub(f.properties)}))
       .filter(x => x.name).sort((x, y) => hav(c, x.p) - hav(c, y.p));   // 近い順
-    showList(listItems.length ? listItems.map((x, i) => resRow(i, PIN, '', x.name, x.sub, kmFrom(x.p))).join('') + '<div class="hint">Enter で詳しく検索</div>' : '');
+    render();
   } catch (e) { /* 候補が取れなくても Enter の検索は使える */ }
+}
+
+// 近くのお店・施設を OpenStreetMap から直接探す（チェーン名／種類の言葉／名前の一部）
+const KINDS = [
+  [/^(コンビニ|コンビニエンスストア)$/, 'nwr["shop"="convenience"]', 'conv'],
+  [/^(ガソリン|ガソスタ|ガソリンスタンド|給油)$/, 'nwr["amenity"="fuel"]', 'fuel'],
+  [/^(トイレ|お手洗い|公衆トイレ)$/, 'nwr["amenity"="toilets"]', 'toilets'],
+  [/^(駐車場|パーキング|コインパーキング)$/, 'nwr["amenity"="parking"]', 'parking'],
+  [/^(カフェ|喫茶店?|コーヒー)$/, 'nwr["amenity"="cafe"]', 'cafe'],
+  [/^(ラーメン|ラーメン屋)$/, 'nwr["cuisine"~"ramen"]', 'food'],
+  [/^(飲食店|レストラン|ごはん|ご飯|食事)$/, 'nwr["amenity"~"^(restaurant|fast_food)$"]', 'food'],
+  [/^(薬局|ドラッグストア|ドラッグ|薬屋)$/, 'nwr["amenity"="pharmacy"];nwr["shop"="chemist"]', null],
+  [/^(スーパー|スーパーマーケット)$/, 'nwr["shop"="supermarket"]', null],
+  [/^(病院|クリニック)$/, 'nwr["amenity"~"^(hospital|clinic)$"]', null],
+  [/^(銀行)$/, 'nwr["amenity"="bank"]', null], [/^(ATM|ａｔｍ|atm)$/i, 'nwr["amenity"="atm"]', null],
+  [/^(郵便局)$/, 'nwr["amenity"="post_office"]', null], [/^(公園)$/, 'nwr["leisure"="park"]["name"]', null],
+  [/^(コインランドリー)$/, 'nwr["shop"="laundry"]', null], [/^(EV充電|充電スタンド|充電)$/i, 'nwr["amenity"="charging_station"]', null],
+];
+const localCache = new Map();
+function localItem(el, catId) {
+  const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
+  if (lat == null) return null;
+  const cat = CATS.find(x => x.id === catId) ||
+    (t.shop === 'convenience' ? CATS[0] : t.amenity === 'fuel' ? CATS.find(x => x.id === 'fuel') : t.amenity === 'parking' ? CATS.find(x => x.id === 'parking')
+      : t.amenity === 'cafe' ? CATS.find(x => x.id === 'cafe') : t.amenity === 'toilets' ? CATS.find(x => x.id === 'toilets')
+      : /restaurant|fast_food/.test(t.amenity || '') ? CATS.find(x => x.id === 'food') : null);
+  const br = t.shop === 'convenience' ? brandOf(t) : null;
+  const base = t.name || t.brand || (cat ? cat.name : '');
+  const nm = base + (t.branch && !base.includes(t.branch) ? ' ' + t.branch : '');
+  if (!nm) return null;
+  const addr = [t['addr:city'], t['addr:suburb'] || t['addr:quarter'], t['addr:neighbourhood']].filter(Boolean).join(' ');
+  return {p: [lat, lon], name: nm, sub: addr || (cat ? cat.name : ''), tags: t, icon: cat ? cat.ic : null, color: br ? br.c : cat ? cat.c : null};
+}
+async function localSearch(q, c) {
+  q = q.trim();
+  const key = q + '@' + c[0].toFixed(2) + ',' + c[1].toFixed(2);
+  if (localCache.has(key)) return localCache.get(key);
+  const ll = `${c[0].toFixed(5)},${c[1].toFixed(5)}`;
+  let body, catId = null;
+  const ch = CHAINS.find(x => x[0].test(q));
+  const kind = KINDS.find(x => x[0].test(q));
+  if (ch) {
+    const rest = q.replace(ch[0], '').replace(/[店\s　]+$/g, '').trim();
+    if (rest) { const r = await chainSearch(q, c); localCache.set(key, r); return r; }
+    body = `nwr[~"^(name|brand|brand:ja)$"~"${ch[1]}",i](around:25000,${ll});`;
+  } else if (kind) {
+    body = kind[1].split(';').map(x => `${x}(around:5000,${ll});`).join('');
+    catId = kind[2];
+  } else {
+    const e = reEsc(q);
+    if (e.length < 2) return [];
+    body = `nwr["name"~"${e}",i](around:20000,${ll});nwr["branch"~"${e}",i](around:20000,${ll});`;
+  }
+  const res = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST',
+    body: 'data=' + encodeURIComponent(`[out:json][timeout:12];(${body});out center tags 60;`)});
+  if (!res.ok) throw new Error(res.status);
+  const j = await res.json();
+  const r = j.elements.map(el => localItem(el, catId)).filter(Boolean)
+    .filter((x, i, arr) => arr.findIndex(y => y.name === x.name && hav(y.p, x.p) < 30) === i)
+    .sort((a, b) => hav(c, a.p) - hav(c, b.p)).slice(0, 15);
+  localCache.set(key, r);
+  return r;
 }
 $('clearQ').onclick = () => { $('q').value = ''; $('clearQ').classList.add('hide'); showHome(); $('q').focus(); };
 $('f').onsubmit = async e => {
