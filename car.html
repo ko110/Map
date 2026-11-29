@@ -203,6 +203,8 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 #volPanel .vrow button.on{background:var(--blue);color:#fff}
 #volPanel .vhead{display:flex;justify-content:space-between;font-size:13px;color:var(--sub);margin:2px 2px 6px}
 #volPanel .vhead b{color:var(--ink)}
+#volPanel .logb{width:100%;height:34px;margin-top:8px;border-radius:10px;background:var(--card2);color:var(--sub);font-size:12px;font-weight:700}
+#logBox{margin:8px 0 0;max-height:38vh;overflow:auto;font-size:11px;line-height:1.45;white-space:pre-wrap;color:var(--ink);user-select:text;-webkit-user-select:text}
 #volRange{width:100%;height:32px;accent-color:var(--blue)}
 #spBox{position:fixed;z-index:15;right:76px;bottom:calc(var(--navbar,96px) + 3px);width:72px;height:72px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);border:3px solid var(--line);display:grid;place-items:center;align-content:center;color:var(--ink);line-height:1}
 #spBox b{font-size:28px;font-weight:900;font-variant-numeric:tabular-nums}
@@ -343,6 +345,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
     <div class="vrow"><button data-vol="小">小</button><button data-vol="中">中</button><button data-vol="大">大</button></div>
     <input id="volRange" type="range" min="10" max="250" step="5" value="100">
   </div>
+  <button id="logBtn" class="logb">案内の記録を見る</button>
+  <pre id="logBox" class="hide"></pre>
 </div>
 <div id="spBox" class="hide"><b id="spNow">0</b><small>km/h</small></div>
 <button id="recenter" class="hide">
@@ -371,8 +375,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 21;
-const APP_NEWS = ['音声で言う距離を、実際の残りの距離に合わせるように（100mなのに「200m先」と言わない）', '「合流です」の音声が鳴らないように念のため2重に対策'];
+const APP_VER = 22;
+const APP_NEWS = ['音声ボタン →「案内の記録を見る」で、どの案内でどの音声を鳴らしたかを確認できるように（不具合の調査用）', 'SA・PA の検索先を増やし、取れたか・失敗した理由も記録に'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -950,7 +954,8 @@ $('rtClose').onclick = () => {
 };
 
 // ===== 高速道路：前方の SA・PA と JCT・IC の名前（OpenStreetMap / Overpass）=====
-const OV = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const OV = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+let ovErr = '';
 async function overpass(q) {
   for (const url of OV) {
     try {
@@ -959,7 +964,8 @@ async function overpass(q) {
         headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}});
       clearTimeout(tm);
       if (res.ok) return await res.json();
-    } catch (e) {}
+      ovErr = url.split('/')[2] + ' HTTP ' + res.status;
+    } catch (e) { ovErr = url.split('/')[2] + ' ' + (e.name === 'AbortError' ? '時間切れ' : e.message); }
   }
   throw new Error('overpass');
 }
@@ -985,6 +991,7 @@ async function enrichHighway(rt) {
     }
     if (route !== rt && !routes.includes(rt)) return;
   }
+  logLine(`SA・PA検索：${ok}/${Math.ceil((pts.length - 1) / CH)}区間 成功・${els.size}件` + (ok < Math.ceil((pts.length - 1) / CH) ? '（失敗：' + ovErr + '）' : ''));
   if (!ok) return;
   try {
     const j = {elements: [...els.values()]};
@@ -1011,6 +1018,7 @@ async function enrichHighway(rt) {
       if (jn) m.name = [jn.name];
     }
     rt.sapa = [...sapa.values()].sort((a, b) => a.at - b.at);
+    logLine('SA・PA：' + (rt.sapa.map(x => x.name).join('、') || 'なし'));
     rt.tolls = tolls.sort((a, b) => a - b).filter((x, i, a) => x > 300 && (i === 0 || x - a[i - 1] > 500));   // 近いものは1つに・出発直後は除く
   } catch (e) { /* 取れなくても案内はできる */ }
 }
@@ -1352,6 +1360,7 @@ function prefetchFor(m, hw) {
 // 案内の音：「ポンッ」→（音声）。音声は text があればオンライン合成、だめなら音声ファイル（dist＋acts）、それもなければポンッだけ
 async function announce(dist, acts, strong, text, more = [], soft = false) {
   if ((acts || []).includes('merge')) return;   // 合流は案内しない
+  const ctx = annCtx;   // 記録用（この先で待つあいだに変わらないように）
   if (sound === 'off' || !actx) return;
   let online = null;
   if (sound === 'voice' && loading) await Promise.race([loading, new Promise(r => setTimeout(r, 1500))]);   // 音声ファイルの読み込み中なら少し待つ
@@ -1364,8 +1373,9 @@ async function announce(dist, acts, strong, text, more = [], soft = false) {
     let t = Math.max(actx.currentTime + .05, playEnd);        // 前の案内と重ならないように
     const act0 = sound === 'voice' ? (acts || []).find(k => buffers[k]) : null;
     if (online || act0) t = chimeAt(t, strong);                // 音声があるときは「ポンッ」→ 音声
-    else { if (!soft) playEnd = navChimeAt(t, chimeKind(acts), strong); return; }   // 音声がないときは方向ごとのチャイム（お知らせだけのものは鳴らさない）
+    else { if (!soft) { playEnd = navChimeAt(t, chimeKind(acts), strong); logLine((ctx ? ctx + ' → ' : '') + 'チャイム ' + (acts || []).join('/')); } return; }   // 音声がないときは方向ごとのチャイム（お知らせだけのものは鳴らさない）
     if (sound === 'voice' && online) {
+      logLine((ctx ? ctx + ' → ' : '') + '合成：' + text);
       const src = actx.createBufferSource();
       src.buffer = online; src.connect(outNode()); src.start(t + .05);
       playEnd = t + .05 + online.duration;
@@ -1374,6 +1384,7 @@ async function announce(dist, acts, strong, text, more = [], soft = false) {
     if (sound === 'voice') {
       const act = (acts || []).find(k => buffers[k]);
       const seq = act ? [dist && buffers[dist] ? dist : null, act, ...more.map(g => g.find(k => buffers[k]))].filter(Boolean) : [];   // 動作の音声が無いときは「ポンッ」だけ
+      logLine((ctx ? ctx + ' → ' : '') + seq.join('+'));
       for (const k of seq) {
         const src = actx.createBufferSource();
         src.buffer = buffers[k]; src.connect(outNode()); src.start(t + .05);
@@ -1399,6 +1410,14 @@ function actsFor(m) {
   return ['straight'];
 }
 const VOL_PRESET = {小: .5, 中: 1, 大: 1.8};
+// 案内の記録（おかしな音声が鳴ったときに、何の案内で何を鳴らしたかを見るため）
+const LOG = []; let annCtx = '';
+function logLine(t) {
+  const d = new Date(), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0');
+  LOG.push(hm + ' ' + t); if (LOG.length > 40) LOG.shift();
+  if (!$('logBox').classList.contains('hide')) $('logBox').textContent = LOG.slice().reverse().join('\n');
+}
+$('logBtn').onclick = () => { const b = $('logBox'); b.classList.toggle('hide'); b.textContent = LOG.slice().reverse().join('\n') || '（まだありません）'; volKeep(); clearTimeout(volT); };
 function renderVolPanel() {
   document.querySelectorAll('#volPanel [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === sound));
   document.querySelectorAll('#volPanel [data-vol]').forEach(b => b.classList.toggle('on', Math.abs(VOL_PRESET[b.dataset.vol] - vol) < .01));
@@ -1624,7 +1643,9 @@ function onMove() {
       const nom = {d2km: 2000, d1km: 1000, d500: 500, d200: 200, soon: 0}[dist];
       ths.filter(t => t >= Math.min(th, nom)).forEach(t => spoken[m.at + ':' + t] = 1);   // 同じ距離をもう一度言わない
       const pl = plan(m, dist, hw);
+      annCtx = `[種類${m.type} ${m.icon}${m.lanes ? ' 車線' + m.lanes.map(l => (l.valid ? '◯' : '・') + (l.indications || []).join('/')).join('|') : ''}]`;
       announce(dist, pl.acts, th <= 200, pl.text, pl.more);
+      annCtx = '';
       break;
     }
   }
