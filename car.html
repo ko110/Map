@@ -241,6 +241,9 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 #volPanel .vrow button.on{background:var(--blue);color:#fff}
 #volPanel .vhead{display:flex;justify-content:space-between;font-size:13px;color:var(--sub);margin:2px 2px 6px}
 #volPanel .vhead b{color:var(--ink)}
+#volPanel .silentRow{display:block;margin-top:8px;font-size:14px;font-weight:700}
+#volPanel .silentRow input{width:18px;height:18px;vertical-align:-3px;margin-right:6px;accent-color:var(--blue)}
+#volPanel .silentRow small{display:block;margin:2px 0 0 26px;font-size:11px;color:var(--sub);font-weight:500}
 #volPanel .logb{width:100%;height:34px;margin-top:8px;border-radius:10px;background:var(--card2);color:var(--sub);font-size:12px;font-weight:700}
 #logBox{margin:8px 0 0;max-height:38vh;overflow:auto;font-size:11px;line-height:1.45;white-space:pre-wrap;color:var(--ink);user-select:text;-webkit-user-select:text}
 #volRange{width:100%;height:32px;accent-color:var(--blue)}
@@ -399,6 +402,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
     <div class="vrow"><button data-vol="小">小</button><button data-vol="中">中</button><button data-vol="大">大</button></div>
     <input id="volRange" type="range" min="10" max="250" step="5" value="100">
   </div>
+  <label class="silentRow"><input type="checkbox" id="silentChk"> マナーモードでも鳴らす<small>ONにすると、YouTube などの音楽は止まります</small></label>
   <button id="logBtn" class="logb">案内の記録を見る</button>
   <pre id="logBox" class="hide"></pre>
 </div>
@@ -430,8 +434,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 31;
-const APP_NEWS = ['JCT（豊田東JCT など）が「出口」と表示・案内されていたのを「左方向（JCT）」「ジャンクションです。分岐を左方向です」に', 'SA・PA は高速の本線沿いのものだけに', '「試す」の倍速に ×100'];
+const APP_VER = 32;
+const APP_NEWS = ['案内中の縮尺：一般道は 100m、高速は 200m の目盛りに', '音声ボタンの中に「マナーモードでも鳴らす」（ONにすると音楽は止まります）', 'JCT は「出口」ではなく「分岐」として案内'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1523,7 +1527,7 @@ let sound = store.get('sound', 'voice'), spoken = {}, wakeLock = null, actx = nu
 if (!SND[sound]) sound = 'voice';
 const buffers = {};          // 名前 → AudioBuffer（無いファイルは null）
 const hasFiles = () => Object.values(buffers).some(Boolean);
-let loading = null, playEnd = 0;
+let loading = null, playEnd = 0, silentPlay = !!store.get('silentPlay', false);
 // 音量：すべての音をここに通す（1 = そのまま。1より大きいと増幅。割れないように最後にリミッター）
 let vol = +store.get('vol', 1); if (!(vol > 0)) vol = 1;
 let master = null;
@@ -1545,7 +1549,9 @@ function renderVoice() { $('voiceBtn').innerHTML = SND[sound].ic; $('voiceBtn').
 renderVoice();
 function prepAudio() {   // タップの直後に呼ぶ（iPhone は音を鳴らす準備にタップが必要）
   // ambient：他のアプリの音楽を止めずに、重ねて鳴らす（iPhone のマナーモード中は鳴らない）
-  try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) {}
+  // ambient：他のアプリの音楽を止めずに重ねて鳴らす（ただし iPhone のマナーモード中は鳴らない）
+  // playback：マナーモードでも鳴る（ただし他のアプリの音楽は止まる）
+  try { if (navigator.audioSession) navigator.audioSession.type = silentPlay ? 'playback' : 'ambient'; } catch (e) {}
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     actx.resume();
@@ -1779,6 +1785,11 @@ function logLine(t) {
   LOG.push(hm + ' ' + t); if (LOG.length > 40) LOG.shift();
   if (!$('logBox').classList.contains('hide')) $('logBox').textContent = LOG.slice().reverse().join('\n');
 }
+$('silentChk').checked = silentPlay;
+$('silentChk').onchange = () => {
+  silentPlay = $('silentChk').checked; store.set('silentPlay', silentPlay); prepAudio(); volKeep();
+  toast(silentPlay ? 'マナーモードでも鳴らします（音楽は止まります）' : 'マナーモード中は鳴りません（音楽と重ねて鳴らします）', 2500);
+};
 $('logBtn').onclick = () => { const b = $('logBox'); b.classList.toggle('hide'); b.textContent = LOG.slice().reverse().join('\n') || '（まだありません）'; volKeep(); clearTimeout(volT); };
 function renderVolPanel() {
   document.querySelectorAll('#volPanel [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === sound));
@@ -1916,11 +1927,14 @@ $('tiltBtn').onclick = () => {
   toast(tilt3d ? '3D傾き：ON' : '3D傾き：OFF（真上から）', 1200);
   if (navigating && follow) camera(true); else map.easeTo({pitch: tilt3d ? 28 : 0, duration: 500});
 };
-let turnZoom = 0;   // 曲がる交差点に近づいたときの拡大ぶん
+let turnZoom = 0, onHwNow = false;   // onHwNow：いま高速の本線を走っているか   // 曲がる交差点に近づいたときの拡大ぶん
 function camera(fast) {
   if (!me || !follow) return;
   const kmh = speed * 3.6;
-  const zoom = Math.max(10, Math.min(19.5, (kmh > 80 ? 15.2 : kmh > 45 ? 15.8 : 16.6) + zoomAdj + turnZoom));
+  // 縮尺の目盛り（幅100px）が 一般道＝100m・高速＝200m になる拡大率。1px あたり 約1.3m／2.6m
+  const mpp = onHwNow ? 2.6 : 1.3, lat = (shown || me)[1];
+  const base = Math.log2(78271.517 * Math.cos(lat * Math.PI / 180) / mpp);
+  const zoom = Math.max(10, Math.min(19.5, base + zoomAdj + turnZoom));
   const br = $('navTop').getBoundingClientRect(), H = window.innerHeight;
   const land = matchMedia('(orientation: landscape) and (max-height: 600px)').matches;
   // 縦向き：バナーの下の、下寄りに現在地／横向き：左のパネルの右側の、下寄りに現在地
@@ -1935,7 +1949,10 @@ function onMove() {
   const s = snap(me);
   curAlong = s.along;
   // 一般道で曲がる交差点の 300m 手前から拡大、曲がり終えたら（次の案内が遠くなったら）元に戻す
-  { const nm = nextMan(s.along);
+  { const ML = route.mainline && route.mainline.length ? route.mainline : null;
+    const curM = [...route.mans].reverse().find(x => x.at <= s.along + 8);
+    onHwNow = ML ? ML.some(([a, b]) => s.along >= a && s.along <= b) : !!(curM && curM.hw && !([20, 21, 'off ramp'].includes(curM.type) && !curM.jctExit));   // 出口を出たら一般道
+    const nm = nextMan(s.along);
     const z = nm && !nm.hw && isTurn(nm) && nm.at - s.along <= 300 ? 0.8 : 0;
     camera(z !== turnZoom ? (turnZoom = z, true) : false); }
   // 進む先のルートだけを濃く
