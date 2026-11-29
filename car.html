@@ -371,8 +371,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 20;
-const APP_NEWS = ['「合流です」の音声をやめました（画面の案内はそのまま）', '「しばらく道なりです」をやめました', '緑の帯の一覧表示はタップで決めたまま'];
+const APP_VER = 21;
+const APP_NEWS = ['音声で言う距離を、実際の残りの距離に合わせるように（100mなのに「200m先」と言わない）', '「合流です」の音声が鳴らないように念のため2重に対策'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1144,7 +1144,7 @@ const CLIPS = {
   right: '右折です', left: '左折です', sright: '右方向です', sleft: '左方向です', straight: '直進です', uturn: 'Uターンです',
   exit: '出口です', exit_right: '右側、出口です', exit_left: '左側、出口です',
   fork_right: '分岐を右方向です', fork_left: '分岐を左方向です', fork_straight: '分岐を直進です',
-  enter: '入口です', merge: '合流です。ご注意ください', round: 'ロータリーです',
+  enter: '入口です', round: 'ロータリーです',
   arrive: '目的地に到着しました', start: '案内を開始します', reroute: 'ルートを再検索します', sa: 'この先、休憩施設があります',
   keep: 'しばらく道なりです', then: 'その先、', dest_right: '目的地は右側です', dest_left: '目的地は左側です', jct: 'ジャンクションです',
   gps_weak: 'GPSの電波が弱くなっています', rest: '1時間走行しました。休憩しませんか', onroute: 'ルートに戻りました', toll: 'まもなく料金所です',
@@ -1351,6 +1351,7 @@ function prefetchFor(m, hw) {
 
 // 案内の音：「ポンッ」→（音声）。音声は text があればオンライン合成、だめなら音声ファイル（dist＋acts）、それもなければポンッだけ
 async function announce(dist, acts, strong, text, more = [], soft = false) {
+  if ((acts || []).includes('merge')) return;   // 合流は案内しない
   if (sound === 'off' || !actx) return;
   let online = null;
   if (sound === 'voice' && loading) await Promise.race([loading, new Promise(r => setTimeout(r, 1500))]);   // 音声ファイルの読み込み中なら少し待つ
@@ -1618,8 +1619,10 @@ function onMove() {
   for (const th of isMerge(m) ? [] : [...ths].reverse()) {   // いちばん近い区切りから（曲がった直後に次が近いとき「500m先」と言わないように）
     const key = m.at + ':' + th;
     if (d <= th && !spoken[key]) {
-      ths.filter(t => t >= th).forEach(t => spoken[m.at + ':' + t] = 1);
-      const dist = {2000: 'd2km', 1000: 'd1km', 500: 'd500', 200: 'd200', 50: 'soon'}[th];
+      // 言う距離は実際の残りに合わせる（区切りを過ぎてから気づいたときに「200m先」と言って実際は100m、とならないように）
+      const dist = d >= 1500 ? 'd2km' : d >= 700 ? 'd1km' : d >= 350 ? 'd500' : d >= 150 ? 'd200' : 'soon';
+      const nom = {d2km: 2000, d1km: 1000, d500: 500, d200: 200, soon: 0}[dist];
+      ths.filter(t => t >= Math.min(th, nom)).forEach(t => spoken[m.at + ':' + t] = 1);   // 同じ距離をもう一度言わない
       const pl = plan(m, dist, hw);
       announce(dist, pl.acts, th <= 200, pl.text, pl.more);
       break;
