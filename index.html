@@ -19,7 +19,6 @@
 }
 @media(prefers-color-scheme:dark){
   :root{--bg:#111;--card:#1e1f22;--ink:#eee;--sub:#a0a4ab;--line:#2d2f33;--soft:#2a2c30;--shadow:0 6px 24px rgba(0,0,0,.6)}
-  .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
@@ -52,6 +51,7 @@ svg{display:block}
 .poi .lb{position:absolute;top:31px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;color:var(--c);
   text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;display:none}
 .zl .poi .lb{display:block}
+body.invert-tiles .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}
 @media(prefers-color-scheme:dark){.poi .lb{text-shadow:0 0 3px #000,0 0 3px #000,0 0 3px #000;filter:brightness(1.4)}}
 #poiSheet{position:fixed;z-index:1001;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;box-shadow:var(--shadow);padding:8px 18px calc(var(--bot) + 16px)}
 .ph{display:flex;gap:12px;align-items:center}
@@ -239,6 +239,14 @@ body.nav .leaflet-control-attribution,body.sheet .leaflet-control-attribution{di
 #spNowBox.over small{color:#fff}
 #spLim{width:52px;height:52px;border-radius:50%;background:#fff;border:6px solid #d32f2f;display:grid;place-items:center;font-size:20px;font-weight:800;color:#1849a9;box-shadow:var(--shadow)}
 
+/* 地図デザインの切り替え */
+#styleBtn{bottom:calc(var(--bot) + 84px);color:var(--ink)}
+body.sheet #styleBtn,body.nav #styleBtn{display:none}
+#styleMenu{position:fixed;z-index:1001;right:68px;bottom:calc(var(--bot) + 80px);background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column;gap:4px}
+#styleMenu.hide{display:none}
+#styleMenu button{height:44px;padding:0 18px;border-radius:10px;text-align:left;font-weight:600}
+#styleMenu button.on{background:rgba(26,115,232,.12);color:var(--blue)}
+.go:disabled,.ghost:disabled{opacity:.45;cursor:default}
 /* 回転ボタン・共有ボタン */
 #rotBtn{bottom:calc(var(--bot) + 216px);color:var(--sub)}
 #rotBtn.on{color:var(--ink);outline:2px solid var(--blue)}
@@ -287,6 +295,10 @@ body.nav .leaflet-control-attribution,body.sheet .leaflet-control-attribution{di
 <button class="fab" id="recenter" aria-label="現在地">
   <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 19-7-4-7 4z"/></svg>
 </button>
+<button class="fab" id="styleBtn" aria-label="地図のデザイン">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>
+</button>
+<div id="styleMenu" class="hide"></div>
 <button class="fab hide" id="rotBtn" aria-label="地図の向き">
   <svg width="26" height="26" viewBox="0 0 24 24"><path d="M12 2l4 10h-8z" fill="#d93025"/><path d="M12 22l-4-10h8z" fill="currentColor" opacity=".45"/></svg>
 </button>
@@ -413,11 +425,36 @@ function addRecent(pl) {
 const map = L.map('map', {zoomControl: false, rotate: true, rotateControl: false, touchRotate: false, bearing: 0})
   .setView([35.681, 139.767], 15);
 const canRotate = typeof map.setBearing === 'function';
-// 国土地理院「淡色地図」：日本語表記ですっきりした地図
-L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', {
-  maxNativeZoom: 18, maxZoom: 19,
-  attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a> | &copy; OpenStreetMap contributors'
-}).addTo(map);
+// ===== 地図のデザイン（切り替え可能） =====
+const OSM = '&copy; OpenStreetMap contributors';
+const CARTO = (v) => ['https://{s}.basemaps.cartocdn.com/rastertiles/' + v + '/{z}/{x}/{y}{r}.png',
+  {subdomains: 'abcd', maxZoom: 20, attribution: OSM + ' &copy; CARTO'}];
+const STYLES = {
+  modern: {name: 'モダン', light: CARTO('voyager'), dark: CARTO('dark_all')},
+  simple: {name: 'シンプル', light: CARTO('light_all'), dark: CARTO('dark_all')},
+  gsi: {name: '国土地理院', light: ['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',
+    {maxNativeZoom: 18, maxZoom: 19, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a> | ' + OSM}], invertDark: true},
+};
+let styleId = store.get('style', 'modern'), baseLayer = null;
+if (!STYLES[styleId]) styleId = 'modern';
+const darkQ = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : {matches: false};
+function applyStyle() {
+  const st = STYLES[styleId], dark = darkQ.matches;
+  const [url, opt] = dark && st.dark ? st.dark : st.light;
+  if (baseLayer) baseLayer.remove();
+  baseLayer = L.tileLayer(url, opt).addTo(map);
+  document.body.classList.toggle('invert-tiles', dark && !!st.invertDark);
+  document.querySelectorAll('#styleMenu [data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === styleId));
+}
+$('styleMenu').innerHTML = Object.entries(STYLES).map(([k, v]) => `<button data-s="${k}">${esc(v.name)}</button>`).join('');
+$('styleMenu').onclick = e => {
+  const b = e.target.closest('[data-s]'); if (!b) return;
+  styleId = b.dataset.s; store.set('style', styleId); applyStyle();
+  $('styleMenu').classList.add('hide');
+};
+$('styleBtn').onclick = () => $('styleMenu').classList.toggle('hide');
+if (darkQ.addEventListener) darkQ.addEventListener('change', applyStyle);
+applyStyle();
 
 let me = null, heading = null, meMarker = null, accCircle = null, gpsSpeed = 0;
 let dest = null, vias = [], destMarker = null, viaMarkers = [], routeLine = null, routeCasing = null, doneLine = null, altLines = [];
@@ -835,18 +872,28 @@ $('stops').onclick = e => {
   const b = e.target.closest('[data-rm]'); if (!b) return;
   vias.splice(+b.dataset.rm, 1); placeMarkers(); calcRoute(true);
 };
+// サーバーが対応していないオプションがあっても動くように、オプションを減らしながら順に試す
 async function fetchRoutes(pts, exclude) {
   const prof = {car: 'routed-car', foot: 'routed-foot', bike: 'routed-bike'}[mode];
-  const url = `https://routing.openstreetmap.de/${prof}/route/v1/driving/${pts.map(p => p[1] + ',' + p[0]).join(';')}`
-    + `?overview=full&geometries=geojson&steps=true&annotations=duration,maxspeed`
-    + (pts.length === 2 ? '&alternatives=true' : '') + (exclude ? '&exclude=toll' : '');
-  const j = await (await fetch(url)).json();
-  if (j.code !== 'Ok' || !j.routes || !j.routes.length) throw new Error(j.code || 'no route');
-  return j.routes;
+  const base = `https://routing.openstreetmap.de/${prof}/route/v1/driving/${pts.map(p => p[1].toFixed(6) + ',' + p[0].toFixed(6)).join(';')}`
+    + `?overview=full&geometries=geojson&steps=true` + (exclude ? '&exclude=toll' : '');
+  const tries = [(pts.length === 2 ? '&alternatives=true' : '') + '&annotations=duration', '&annotations=duration', ''];
+  let lastErr = null;
+  for (const opt of tries) {
+    try {
+      const res = await fetch(base + opt);
+      const j = await res.json().catch(() => ({code: 'HTTP ' + res.status}));
+      if (j.code === 'Ok' && j.routes && j.routes.length) return j.routes;
+      lastErr = new Error(j.code === 'NoRoute' ? 'NoRoute' : (j.code || 'HTTP ' + res.status) + (j.message ? ' ' + j.message : ''));
+      if (j.code === 'NoRoute') break;
+    } catch (e) { lastErr = new Error('通信エラー'); }
+  }
+  throw lastErr;
 }
 async function calcRoute(fit) {
   if (!dest) return;
   const seq = ++routeSeq;
+  if (!navigating) $('startBtn').disabled = $('simBtn').disabled = true;
   const from = me || [map.getCenter().lat, map.getCenter().lng];
   const pts = [from, ...vias.map(v => v.p), dest.p];
   let rs;
@@ -860,8 +907,10 @@ async function calcRoute(fit) {
     }
   } catch (err) {
     if (seq !== routeSeq) return;
-    $('eta').innerHTML = '<span class="d">ルートが見つかりませんでした</span>';
-    toast('ルート検索に失敗しました。少し待ってからもう一度お試しください');
+    const why = err && err.message === 'NoRoute' ? 'この場所までの道が見つかりませんでした'
+      : `ルート検索に失敗しました（${err ? err.message : '不明'}）`;
+    $('eta').innerHTML = `<span class="d">${esc(why)}</span>`;
+    toast(why, 6000);
     return;
   }
   if (seq !== routeSeq) return;
@@ -892,6 +941,7 @@ function buildRoute(r) {
 }
 function selectRoute(i, fit) {
   route = routes[i]; route.idx = i;
+  $('startBtn').disabled = $('simBtn').disabled = false;
   drawRoute(fit);
   if (!route.enriched) { route.enriched = true; enrichHighway(route); }
 }
