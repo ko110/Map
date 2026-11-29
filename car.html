@@ -49,6 +49,16 @@ svg{display:block}
 .res .km{flex:none;margin-left:auto;color:var(--sub);font-size:13px}
 .res div{flex:1}
 .hint{padding:8px 14px 10px;font-size:12px;color:var(--sub);border-top:1px solid var(--line)}
+.quick{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px}
+.quick button{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:var(--card2);text-align:left;color:var(--ink);min-width:0}
+.quick button>i{font-style:normal;font-size:20px;flex:none}
+.quick span{display:block;font-weight:800;font-size:14px;min-width:0}
+.quick small{display:block;color:var(--sub);font-weight:500;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec-h{display:flex;justify-content:space-between;align-items:center;padding:10px 14px 4px;font-size:13px;color:var(--sub);font-weight:700;border-top:1px solid var(--line)}
+.sec-h button{color:var(--acc);font-size:13px;font-weight:700;padding:4px 0}
+.res .ic.rec{background:var(--card2);color:var(--sub)}
+.acts.sm{margin-top:8px}
+.acts.sm .btn{height:40px;font-size:14px}
 
 /* ===== 下から出るパネル ===== */
 .sheet{position:fixed;z-index:20;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;box-shadow:var(--shadow);padding:14px 18px calc(var(--bot) + 16px)}
@@ -310,6 +320,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
     <button class="btn sec" id="plFav">☆</button>
     <button class="btn sec" id="plClose">閉じる</button>
   </div>
+  <div class="acts sm"><button class="btn sec" id="plHome">🏠 自宅に設定</button><button class="btn sec" id="plWork">🏢 職場に設定</button></div>
 </div>
 
 <!-- ルートの確認 -->
@@ -418,8 +429,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 26;
-const APP_NEWS = ['停車中・時速5km未満では、地図の向きがGPSのブレで回らないように', '案内中、ルート線の近く（25m以内）なら現在地を線の上に寄せてなめらかに表示', '「3D」ボタン：ON で普段は浅め、分岐の図が出ると深めに傾く／OFF で真上から'];
+const APP_VER = 27;
+const APP_NEWS = ['検索欄をタップすると：自宅・職場・ここに駐車・駐車位置・お気に入り・最近の目的地', '場所の画面で「自宅に設定」「職場に設定」', '目的地に着いたら、その場所を駐車位置として自動で記録（試走のときは記録しない）'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -646,17 +657,39 @@ $('recenter').onclick = () => setFollow(true);
 let items = [], sugT, sugSeq = 0, destPin = null, place = null;
 const center = () => me || map.getCenter().toArray();
 function row(i, x) {
-  return `<button class="res" data-i="${i}"><span class="ic ${x.src === 'gsi' ? 'gsi' : x.src === 'fav' ? 'fav' : ''}">${x.src === 'gsi' ? '住所' : x.src === 'fav' ? '★' : '施設'}</span>
+  return `<button class="res" data-i="${i}"><span class="ic ${x.src === 'gsi' ? 'gsi' : x.src === 'fav' ? 'fav' : x.src === 'rec' ? 'rec' : ''}">${x.src === 'gsi' ? '住所' : x.src === 'fav' ? '★' : x.src === 'rec' ? '🕘' : '施設'}</span>
     <div><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div><span class="km">${me ? esc(fmtDist(hav(me, x.p))) : ''}</span></button>`;
 }
 function showList(html) { $('results').innerHTML = html; $('results').classList.toggle('hide', !html); document.body.classList.toggle('reson', !!html); }
 // ===== お気に入り（場所の画面の ☆ で登録。検索欄が空のときに一覧） =====
 let favs = store.get('favs', []);
 const isFav = x => favs.some(f => hav(f.p, x.p) < 30);
+// ===== 自宅・職場・駐車位置・最近（検索欄が空のときに出す）=====
+let homes = store.get('homes', {home: null, work: null}), recent = store.get('recent', []), parked = store.get('parked', null);
+const samePl = (a, b) => a && b && hav(a.p, b.p) < 30;
+function agoText(t) {
+  const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? 'たった今' : m < 60 ? `${m}分前` : m < 1440 ? `${Math.round(m / 60)}時間前` : `${Math.round(m / 1440)}日前`;
+}
+function addRecent(x) {
+  if (!x || !x.p) return;
+  recent = [{name: x.name, sub: x.sub || '', p: x.p}, ...recent.filter(r => !samePl(r, x))].slice(0, 15);
+  store.set('recent', recent);
+}
+function saveParked(p, auto) {
+  parked = {p, t: Date.now()}; store.set('parked', parked);
+  toast(auto ? '到着した場所を駐車位置として記録しました' : '今いる場所を駐車位置として記録しました', 3000);
+}
 function showFavs() {
-  if (!favs.length) { showList(''); return; }
-  items = favs.map(f => ({...f, src: 'fav'}));
-  showList('<div class="hint">お気に入り</div>' + items.map((x, i) => row(i, x)).join(''));
+  items = [];
+  const add = (x, src) => { items.push({...x, src}); return row(items.length - 1, items[items.length - 1]); };
+  let h = `<div class="quick"><button data-q="home"><i>🏠</i><span>自宅<small>${esc(homes.home ? homes.home.name : '未登録')}</small></span></button>
+    <button data-q="work"><i>🏢</i><span>職場<small>${esc(homes.work ? homes.work.name : '未登録')}</small></span></button>
+    <button data-q="park"><i>🅿️</i><span>ここに駐車<small>今の場所を記録</small></span></button>
+    <button data-q="car"><i>🚗</i><span>駐車位置<small>${parked ? agoText(parked.t) + 'に記録' : '未記録'}</small></span></button></div>`;
+  if (favs.length) h += '<div class="sec-h">お気に入り</div>' + favs.map(f => add(f, 'fav')).join('');
+  if (recent.length) h += '<div class="sec-h">最近<button data-clear="1">履歴を消す</button></div>' + recent.map(r => add(r, 'rec')).join('');
+  showList(h);
 }
 $('q').addEventListener('focus', () => { if ($('q').value.trim().length < 2) showFavs(); });
 $('q').addEventListener('input', e => {
@@ -723,6 +756,18 @@ async function addBranches(list) {
   return changed;
 }
 $('results').onclick = e => {
+  if (e.target.closest('[data-clear]')) { recent = []; store.set('recent', recent); showFavs(); return; }
+  const qk = e.target.closest('[data-q]');
+  if (qk) {
+    const k = qk.dataset.q;
+    if (k === 'park') { if (me) { saveParked(me, false); showFavs(); } else toast('現在地が取れていません'); return; }
+    let x = null;
+    if (k === 'car') { if (!parked) { toast('駐車位置はまだ記録されていません'); return; } x = {name: '駐車した場所', sub: agoText(parked.t) + 'に記録', p: parked.p}; }
+    else { x = homes[k]; if (!x) { toast('場所の画面の「' + (k === 'home' ? '🏠 自宅に設定' : '🏢 職場に設定') + '」で登録できます', 3500); return; } }
+    showList(''); $('q').blur();
+    if (pickFrom) { pickMode(false); setOrigin(x); planRoute(dest); return; }
+    showPlace(x); return;
+  }
   const b = e.target.closest('[data-i]'); if (!b) return;
   const x = items[+b.dataset.i];
   showList(''); $('q').blur();
@@ -790,8 +835,21 @@ function showPlace(x) {
   $('plName').textContent = x.name;
   $('plSub').textContent = [x.sub, me ? '現在地から ' + fmtDist(hav(me, x.p)) : ''].filter(Boolean).join('・');
   $('plFav').textContent = isFav(x) ? '★' : '☆';
+  renderHomeBtns();
   openSheet('placeSheet');
 }
+function renderHomeBtns() {
+  if (!place) return;
+  $('plHome').textContent = samePl(homes.home, place) ? '🏠 自宅の登録を外す' : '🏠 自宅に設定';
+  $('plWork').textContent = samePl(homes.work, place) ? '🏢 職場の登録を外す' : '🏢 職場に設定';
+}
+['home', 'work'].forEach(k => $(k === 'home' ? 'plHome' : 'plWork').onclick = () => {
+  if (!place) return;
+  const on = samePl(homes[k], place);
+  homes[k] = on ? null : {name: place.name, sub: place.sub || '', p: place.p};
+  store.set('homes', homes); renderHomeBtns();
+  toast((k === 'home' ? '自宅' : '職場') + (on ? 'の登録を外しました' : 'に設定しました'), 1800);
+});
 $('plFav').onclick = () => {
   if (!place) return;
   if (isFav(place)) { favs = favs.filter(f => hav(f.p, place.p) >= 30); toast('お気に入りから外しました', 1500); }
@@ -1059,6 +1117,7 @@ function addVia(x) {
 }
 async function planRoute(target) {
   dest = target;
+  if (!navigating) addRecent(target);
   const useOrigin = origin && !navigating;    // 案内中の探し直しは、いまいる所から
   if (!me && !useOrigin) toast('現在地が取れていないため、地図の中心から出発します', 4000);
   const from = useOrigin ? origin.p : me || map.getCenter().toArray();
@@ -1855,8 +1914,8 @@ function onMove() {
   if (rest < 25) {
     hideJunc();
     renderBanner({icon: 'arrive', action: '目的地に到着', num: [], name: [dest.name], branch: [], toward: []}, 0, null, false);
-    if (!spoken.arrive) { spoken.arrive = 1; announce(null, ['arrive'], true, '目的地に到着しました。案内を終了します'); clearInterval(simTimer); simTimer = null;
-      setTimeout(() => { if (navigating && spoken.arrive) { endNav(); toast('目的地に到着しました。案内を終了しました', 3000); } }, 4000); }   // 少し待って自動で終了
+    if (!spoken.arrive) { spoken.arrive = 1; simWas = !!simTimer; announce(null, ['arrive'], true, '目的地に到着しました。案内を終了します'); clearInterval(simTimer); simTimer = null;
+      setTimeout(() => { if (navigating && spoken.arrive) { const sim = !me || !!simWas; endNav(); if (!sim && me) saveParked(me, true); else toast('目的地に到着しました。案内を終了しました', 3000); } }, 4000); }   // 少し待って自動で終了
     return;
   }
   const m = nextMan(s.along) || route.mans[route.mans.length - 1];
@@ -1899,7 +1958,7 @@ function onMove() {
   // 1時間ごとに休憩のお知らせ（試すときは使わない）
   if (!simTimer && Date.now() - restT0 >= 3600000) { restT0 = Date.now(); announce(null, ['rest'], false, '1時間走行しました。休憩しませんか', [], true); }
 }
-let lastMan = null, restT0 = Date.now();
+let lastMan = null, restT0 = Date.now(), simWas = false;
 
 // ===== バナーをタップ → バナーの中が一覧に（大きさはそのまま・縦にスクロール）=====
 let listOn = false, samples = [];
