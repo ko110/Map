@@ -434,8 +434,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 32;
-const APP_NEWS = ['案内中の縮尺：一般道は 100m、高速は 200m の目盛りに', '音声ボタンの中に「マナーモードでも鳴らす」（ONにすると音楽は止まります）', 'JCT は「出口」ではなく「分岐」として案内'];
+const APP_VER = 33;
+const APP_NEWS = ['SA・PA をルート画面の一覧に早く出すように（まず出して、あとから正確に直す）', '案内中の縮尺：一般道 100m・高速 200m', '「マナーモードでも鳴らす」の切り替え'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1299,30 +1299,35 @@ async function enrichSapa(rt, tryNo = 0) {
   // その地点を含む区間が「高速の本線」か（出口・入口のランプの区間は除く）
   const RAMP = [17, 18, 19, 20, 21, 'off ramp', 'on ramp'];
   const segHw = along => { let m = null; for (const x of rt.mans) { if (x.at <= along + 1) m = x; else break; } return !m || ((m.hw || m.toll) && !(RAMP.includes(m.type) && along - m.at < 1500)); };
-  // 本線の区間（交差点の形を取るときに一緒に取る）を少し待つ
-  if (rt.mainReady) await Promise.race([rt.mainReady, new Promise(r => setTimeout(r, 20000))]);
-  const ML = rt.mainline && rt.mainline.length ? rt.mainline : null;
-  const onMain = along => ML ? ML.some(([a, b]) => along >= a - 80 && along <= b + 80) : hasHw ? segHw(along) && segHw(along + 300) : true;
-  const sapa = new Map();
-  for (const el of els.values()) {
-    const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
-    if (lat == null || !/^(services|rest_area)$/.test(t.highway || '')) continue;
-    const s2 = snapOn(rt, [lon, lat]);
-    if (s2.dist > 250) continue;                                   // ルートから離れたもの（反対の路線など）は除く
-    if (!onMain(s2.along)) continue;                                // 高速の本線沿いでないもの（降りたあと・ランプの横など）は除く
-    let name = (t['name:ja'] || t.name || '').replace(/サービスエリア/, 'SA').replace(/パーキングエリア/, 'PA');
-    // 種類は名前を優先（OpenStreetMap の種類の登録が名前と食い違っていることがあるため）
-    const kind = /PA/.test(name) ? 'PA' : /SA/.test(name) ? 'SA' : t.highway === 'services' ? 'SA' : 'PA';
-    if (!/SA|PA/.test(name)) name = (name || '') + kind;
-    const key = name.replace(/[（(].*?[)）]/g, '').replace(/\s*[上下]り?線?$/, '').trim();
-    if (!sapa.has(key) || sapa.get(key).at > s2.along) sapa.set(key, {at: s2.along, name: name.replace(/[（(][上下]り?線?[)）]/g, '').trim(), kind});
-  }
-  rt.sapa = [...sapa.values()].sort((a, b) => a.at - b.at);
-  logLine(`SA・PA検索：${els.size}件見つかり、ルート沿い ${rt.sapa.length}件（${rt.sapa.map(x => x.name).join('、') || 'なし'}）・本線の判定：${ML ? '道路の種類' : '案内の種類'}`);
-  // 表示中の一覧を描き直す
-  if (route === rt) {
-    if ($('routeSheet').classList.contains('exp')) renderSteps();
-    if (listOn && navigating) renderList(curAlong);
+  // まず案内の種類で判定してすぐ出し、道路の種類（本線かどうか）が届いたら出し直す（待たずに一覧に出るように）
+  const build = ML => {
+    const onMain = along => ML ? ML.some(([a, b]) => along >= a - 80 && along <= b + 80) : hasHw ? segHw(along) && segHw(along + 300) : true;
+    const sapa = new Map();
+    for (const el of els.values()) {
+      const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
+      if (lat == null || !/^(services|rest_area)$/.test(t.highway || '')) continue;
+      const s2 = snapOn(rt, [lon, lat]);
+      if (s2.dist > 250) continue;                                   // ルートから離れたもの（反対の路線など）は除く
+      if (!onMain(s2.along)) continue;                                // 高速の本線沿いでないもの（降りたあと・ランプの横など）は除く
+      let name = (t['name:ja'] || t.name || '').replace(/サービスエリア/, 'SA').replace(/パーキングエリア/, 'PA');
+      // 種類は名前を優先（OpenStreetMap の種類の登録が名前と食い違っていることがあるため）
+      const kind = /PA/.test(name) ? 'PA' : /SA/.test(name) ? 'SA' : t.highway === 'services' ? 'SA' : 'PA';
+      if (!/SA|PA/.test(name)) name = (name || '') + kind;
+      const key = name.replace(/[（(].*?[)）]/g, '').replace(/\s*[上下]り?線?$/, '').trim();
+      if (!sapa.has(key) || sapa.get(key).at > s2.along) sapa.set(key, {at: s2.along, name: name.replace(/[（(][上下]り?線?[)）]/g, '').trim(), kind});
+    }
+    rt.sapa = [...sapa.values()].sort((a, b) => a.at - b.at);
+    logLine(`SA・PA検索：${els.size}件見つかり、ルート沿い ${rt.sapa.length}件（${rt.sapa.map(x => x.name).join('、') || 'なし'}）・本線の判定：${ML ? '道路の種類' : '案内の種類'}`);
+    if (route === rt) {   // 表示中の一覧を描き直す
+      if ($('routeSheet').classList.contains('exp')) renderSteps();
+      if (listOn && navigating) renderList(curAlong);
+    }
+  };
+  const ML0 = rt.mainline && rt.mainline.length ? rt.mainline : null;
+  build(ML0);
+  if (!ML0 && rt.mainReady) {
+    await Promise.race([rt.mainReady, new Promise(r => setTimeout(r, 30000))]);
+    if (rt.mainline && rt.mainline.length && (route === rt || routes.includes(rt))) build(rt.mainline);
   }
 }
 async function enrichHighway(rt) {
