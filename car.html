@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="カーナビ">
+<meta name="theme-color" content="#0b1220">
+<title>カーナビ</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+/*
+  カーナビ風（車載ナビ風）UI
+  - 地図：MapLibre GL JS ＋ OpenFreeMap（高速道路・主要道路を太く目立つ色に書き換え）
+  - 検索：国土地理院 住所検索 → 地名・お店（Photon）の順
+  - ルート：Valhalla（分岐の方面・出口名）。だめなときは OSRM
+*/
+:root{
+  --top:env(safe-area-inset-top);--bot:env(safe-area-inset-bottom);
+  --bg:#0b1220;--card:#111a2b;--card2:#18243a;--ink:#f1f5f9;--sub:#94a3b8;--line:#243049;
+  --acc:#22d3ee;--go:#10b981;--warn:#f59e0b;--hot:#ef4444;--blue:#3b82f6;
+  --shadow:0 8px 28px rgba(0,0,0,.45);
+}
+body.day{--bg:#e8edf3;--card:#ffffff;--card2:#f1f5f9;--ink:#0f172a;--sub:#64748b;--line:#e2e8f0;--acc:#0891b2;--shadow:0 8px 24px rgba(15,23,42,.18)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+  font:16px/1.4 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
+#map{position:fixed;inset:0}
+button{font:inherit;border:0;background:none;color:inherit;cursor:pointer}
+input{font:inherit;font-size:17px}
+.hide{display:none!important}
+svg{display:block}
+
+/* ===== 検索 ===== */
+#search{position:fixed;z-index:20;left:10px;right:10px;top:calc(var(--top) + 10px)}
+.bar{display:flex;align-items:center;gap:8px;height:54px;padding:0 8px 0 16px;background:var(--card);border-radius:16px;box-shadow:var(--shadow)}
+.bar svg{flex:none;color:var(--sub)}
+#q{flex:1;border:0;outline:0;background:none;color:var(--ink);height:100%}
+#q::-webkit-search-cancel-button{display:none}
+#clearQ{width:42px;height:42px;display:grid;place-items:center;color:var(--sub)}
+#results{margin-top:8px;background:var(--card);border-radius:16px;box-shadow:var(--shadow);max-height:58vh;overflow:auto}
+.res{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-top:1px solid var(--line)}
+.res:first-child{border-top:0}
+.res .ic{flex:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--card2);color:var(--acc);font-size:12px;font-weight:800}
+.res .ic.gsi{background:#0e7490;color:#fff}
+.res b{display:block;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.res small{display:block;color:var(--sub);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.res .km{flex:none;margin-left:auto;color:var(--sub);font-size:13px}
+.res div{flex:1}
+.hint{padding:8px 14px 10px;font-size:12px;color:var(--sub);border-top:1px solid var(--line)}
+
+/* ===== 下から出るパネル ===== */
+.sheet{position:fixed;z-index:20;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;box-shadow:var(--shadow);padding:14px 18px calc(var(--bot) + 16px)}
+.sheet h2{margin:0;font-size:21px;line-height:1.25}
+.sheet .sub{color:var(--sub);font-size:14px;margin-top:2px}
+.big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:10px}
+.big b{font-size:30px;color:var(--go)}
+.big span{color:var(--sub)}
+.acts{display:flex;gap:10px;margin-top:14px}
+.btn{height:54px;border-radius:16px;padding:0 18px;font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn.pri{flex:1;background:var(--go);color:#fff}
+.btn.sec{background:var(--card2);color:var(--ink)}
+.btn:disabled{opacity:.45}
+.note{color:var(--sub);font-size:12px;margin:10px 0 0}
+
+/* ===== 右側のボタン ===== */
+.fab{position:fixed;z-index:15;right:12px;width:54px;height:54px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center;color:var(--ink)}
+#modeBtn{bottom:calc(var(--bot) + 90px)}
+#locBtn{bottom:calc(var(--bot) + 24px);color:var(--acc)}
+body.sheeton #modeBtn{bottom:calc(var(--sheet,220px) + 76px)}
+body.sheeton #locBtn{bottom:calc(var(--sheet,220px) + 12px)}
+body.nav #modeBtn{bottom:calc(var(--navbar,96px) + 76px)}
+body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
+#recenter{position:fixed;z-index:16;left:50%;transform:translateX(-50%);bottom:calc(var(--navbar,96px) + 14px);height:50px;padding:0 22px;border-radius:25px;background:var(--blue);color:#fff;font-weight:800;font-size:16px;box-shadow:var(--shadow);display:flex;align-items:center;gap:8px}
+
+/* ===== ナビのバナー（上に固定・特大） ===== */
+#banner{position:fixed;z-index:18;left:8px;right:8px;top:calc(var(--top) + 8px);border-radius:22px;box-shadow:var(--shadow);color:#fff;overflow:hidden;
+  background:#0f5132;transition:background .35s}
+#banner.n500{background:#b45309}
+#banner.n200{background:#b91c1c;animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{from{box-shadow:0 0 0 0 rgba(239,68,68,.7),var(--shadow)}to{box-shadow:0 0 0 8px rgba(239,68,68,0),var(--shadow)}}
+@media(prefers-reduced-motion:reduce){#banner.n200{animation:none}}
+.bmain{display:flex;align-items:center;gap:14px;padding:14px 16px 12px}
+#bIcon{flex:none;width:clamp(64px,18vw,88px);height:clamp(64px,18vw,88px)}
+#bDist{font-size:clamp(44px,13vw,64px);font-weight:900;line-height:1;letter-spacing:-.5px;white-space:nowrap}
+#bDist small{font-size:.45em;font-weight:800;margin-left:4px}
+#bAct{font-size:clamp(20px,5.6vw,26px);font-weight:800;margin-top:4px;line-height:1.2}
+.bsign{display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 12px}
+.bsign span{background:#fff;color:#0f5132;border-radius:8px;padding:3px 10px;font-weight:900;font-size:clamp(17px,4.8vw,22px);line-height:1.25}
+#banner.n500 .bsign span{color:#b45309}
+#banner.n200 .bsign span{color:#b91c1c}
+#banner .bsign span.tw{color:#fff}
+#banner .bsign span.num{color:#111}
+.bsign span.num{background:#facc15;color:#111}
+.bsign span.tw{background:rgba(255,255,255,.18);color:#fff;font-weight:800}
+.bthen{display:flex;align-items:center;gap:8px;padding:8px 16px;background:rgba(0,0,0,.22);font-size:15px;font-weight:700}
+.bthen svg{flex:none;width:22px;height:22px}
+.bthen .tt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ===== 下のバー（案内中） ===== */
+#navbar{position:fixed;z-index:18;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;box-shadow:var(--shadow);padding:12px 16px calc(var(--bot) + 12px);display:flex;align-items:center;gap:10px}
+#nTime{font-size:26px;font-weight:900;color:var(--go);line-height:1.1}
+#nSub{color:var(--sub);font-size:14px;white-space:nowrap}
+#nRoad{font-size:13px;color:var(--acc);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nbtn{flex:none;width:48px;height:48px;border-radius:50%;background:var(--card2);display:grid;place-items:center}
+#endBtn{flex:none;height:48px;padding:0 20px;border-radius:24px;background:var(--hot);color:#fff;font-weight:800}
+
+/* ===== 現在地マーカー ===== */
+.me{width:46px;height:46px;display:grid;place-items:center}
+.me svg{filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
+.pin{width:30px;height:42px}
+
+#toast{position:fixed;z-index:40;left:50%;transform:translateX(-50%);bottom:calc(var(--bot) + 160px);background:rgba(15,23,42,.92);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:calc(100% - 32px);text-align:center;transition:opacity .2s}
+#toast.off{opacity:0;pointer-events:none}
+#news{position:fixed;z-index:50;left:50%;top:40%;transform:translate(-50%,-50%);width:min(320px,calc(100% - 48px));background:var(--card);border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.4);padding:16px 18px;transition:opacity .35s}
+#news.out{opacity:0}
+#news b{display:block;font-size:13px;color:var(--acc);margin-bottom:4px}
+#news ul{margin:0;padding-left:1.2em;font-size:15px}
+#upd{position:fixed;z-index:45;left:50%;transform:translateX(-50%);top:calc(var(--top) + 74px);background:var(--blue);color:#fff;border-radius:14px;padding:10px 18px;font-weight:700;box-shadow:var(--shadow);white-space:nowrap}
+.maplibregl-ctrl-attrib{font-size:10px}
+body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-right{display:none}
+
+/* 横向き：バナーとバーを左にまとめる */
+@media (orientation: landscape) and (max-height: 600px){
+  #banner{right:auto;width:min(340px,40vw);left:calc(env(safe-area-inset-left) + 8px)}
+  #navbar{right:auto;width:min(340px,40vw);left:calc(env(safe-area-inset-left) + 8px);bottom:8px;border-radius:18px}
+  #search,.sheet{right:auto;width:min(400px,46vw);left:calc(env(safe-area-inset-left) + 8px)}
+  .sheet{bottom:8px;border-radius:18px;max-height:calc(100dvh - 16px);overflow:auto}
+  #bDist{font-size:40px}
+  #bIcon{width:56px;height:56px}
+  #modeBtn,body.nav #modeBtn,body.sheeton #modeBtn{bottom:76px}
+  #locBtn,body.nav #locBtn,body.sheeton #locBtn{bottom:12px}
+  #recenter{left:auto;right:80px;transform:none;bottom:12px}
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="search">
+  <form class="bar" id="f">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <input id="q" type="search" enterkeyhint="search" placeholder="住所・地名・お店を検索" autocomplete="off">
+    <button type="button" id="clearQ" class="hide" aria-label="クリア"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </form>
+  <div id="results" class="hide"></div>
+</div>
+
+<!-- 検索候補をタップしたとき -->
+<div id="placeSheet" class="sheet hide">
+  <h2 id="plName"></h2>
+  <div class="sub" id="plSub"></div>
+  <div class="acts">
+    <button class="btn pri" id="plRoute">ルート検索</button>
+    <button class="btn sec" id="plClose">閉じる</button>
+  </div>
+</div>
+
+<!-- ルートの確認 -->
+<div id="routeSheet" class="sheet hide">
+  <h2 id="rtName"></h2>
+  <div class="big" id="rtInfo"></div>
+  <div class="acts">
+    <button class="btn pri" id="goBtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 19-7-4-7 4z"/></svg>案内開始</button>
+    <button class="btn sec" id="simBtn">試す</button>
+    <button class="btn sec" id="rtClose" aria-label="閉じる">✕</button>
+  </div>
+  <p class="note" id="rtNote"></p>
+</div>
+
+<!-- 案内中：上のバナー -->
+<div id="banner" class="hide">
+  <div class="bmain">
+    <div id="bIcon"></div>
+    <div style="flex:1">
+      <div id="bDist"></div>
+      <div id="bAct"></div>
+    </div>
+  </div>
+  <div class="bsign" id="bSign"></div>
+  <div class="bthen hide" id="bThen"></div>
+</div>
+
+<!-- 案内中：下のバー -->
+<div id="navbar" class="hide">
+  <div style="flex:1">
+    <div id="nTime"></div>
+    <div id="nSub"></div>
+    <div id="nRoad"></div>
+  </div>
+  <button class="nbtn" id="voiceBtn" aria-label="音声"></button>
+  <button id="endBtn">終了</button>
+</div>
+
+<button id="recenter" class="hide">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 19-7-4-7 4z"/></svg>現在地に戻る
+</button>
+<button class="fab" id="modeBtn" aria-label="昼・夜の切り替え"></button>
+<button class="fab" id="locBtn" aria-label="現在地">
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 19-7-4-7 4z"/></svg>
+</button>
+
+<div id="news" class="hide"></div>
+<button id="upd" class="hide"></button>
+<div id="toast" class="off"></div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+{
+const APP_VER = 1;
+const APP_NEWS = ['カーナビ風の新しい画面（MapLibre GL JS）', '高速道路を強調した地図・3Dの案内視点・昼夜切り替え', '国土地理院の住所検索・Valhalla のルート・大きい分岐バナー'];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('car.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('car.' + k, JSON.stringify(v)); } catch (e) {} },
+};
+let toastT;
+function toast(t, ms = 3000) {
+  const el = $('toast');
+  if (!t) { el.classList.add('off'); return; }
+  el.textContent = t; el.classList.remove('off');
+  clearTimeout(toastT); if (ms) toastT = setTimeout(() => el.classList.add('off'), ms);
+}
+
+// ===== 版のお知らせ・新しい版のチェック =====
+{
+  const el = $('news');
+  el.innerHTML = `<b>カーナビ v${APP_VER}</b><ul>${APP_NEWS.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  el.classList.remove('hide');
+  const close = () => { el.classList.add('out'); setTimeout(() => el.classList.add('hide'), 400); };
+  el.onclick = close; setTimeout(close, 2200);
+}
+async function checkUpdate() {
+  try {
+    const t = await (await fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'})).text();
+    const m = t.match(/const APP_VER = (\d+);/);
+    if (m && +m[1] > APP_VER && !navigating) {
+      $('upd').textContent = `新しい版 v${m[1]} があります（タップで更新）`;
+      $('upd').classList.remove('hide');
+      $('upd').onclick = () => location.replace(location.pathname + '?v=' + m[1] + '&t=' + Date.now());
+    }
+  } catch (e) {}
+}
+setTimeout(checkUpdate, 3000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+
+// ===== 距離など =====
+const R = 6371000, rad = d => d * Math.PI / 180;
+function hav(a, b) {   // a,b は [経度, 緯度]
+  const dLat = rad(b[1] - a[1]), dLon = rad(b[0] - a[0]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[1])) * Math.cos(rad(b[1])) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function bearingOf(a, b) {
+  const y = Math.sin(rad(b[0] - a[0])) * Math.cos(rad(b[1]));
+  const x = Math.cos(rad(a[1])) * Math.sin(rad(b[1])) - Math.sin(rad(a[1])) * Math.cos(rad(b[1])) * Math.cos(rad(b[0] - a[0]));
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+const fmtDist = m => m >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 0 : 1) + ' km' : (m < 100 ? Math.round(m / 10) * 10 : Math.round(m / 50) * 50) + ' m';
+const fmtTime = s => { const m = Math.max(1, Math.round(s / 60)); return m >= 60 ? Math.floor(m / 60) + '時間' + (m % 60 ? m % 60 + '分' : '') : m + '分'; };
+const fmtClock = s => new Date(Date.now() + s * 1000).toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'});
+
+// ===== 地図（MapLibre GL JS） =====
+let dark = store.get('dark', true);
+const STYLE_URL = d => 'https://tiles.openfreemap.org/styles/' + (d ? 'dark' : 'liberty');
+const map = new maplibregl.Map({
+  container: 'map', style: STYLE_URL(dark), center: [137.39, 34.77], zoom: 13,
+  attributionControl: {compact: true}, pitchWithRotate: true, dragRotate: true, maxPitch: 60,
+});
+document.body.classList.toggle('day', !dark);
+
+// 運転中に見やすいよう、道路の色と太さ・背景を書き換える
+const PAL = {
+  day: {bg: '#eef1f4', water: '#bcd4e8', mw: '#0ea371', mwC: '#065f46', tr: '#f59e0b', trC: '#b45309', pr: '#ffffff', prC: '#94a3b8',
+    se: '#ffffff', seC: '#cbd5e1', mi: '#ffffff', miC: '#d6dde6', rail: '#a3acb9', label: '#1e293b', halo: '#ffffff'},
+  night: {bg: '#0b1220', water: '#0d2840', mw: '#22d3ee', mwC: '#0e7490', tr: '#fbbf24', trC: '#92400e', pr: '#e2e8f0', prC: '#475569',
+    se: '#94a3b8', seC: '#334155', mi: '#475569', miC: '#1e293b', rail: '#334155', label: '#e2e8f0', halo: '#0b1220'},
+};
+const cls = ['get', 'class'];
+function roadColor(P, casing) {
+  return ['match', cls,
+    'motorway', casing ? P.mwC : P.mw, 'trunk', casing ? P.trC : P.tr, 'primary', casing ? P.prC : P.pr,
+    ['secondary', 'tertiary'], casing ? P.seC : P.se, ['rail', 'transit'], P.rail,
+    casing ? P.miC : P.mi];
+}
+function roadWidth(e) {   // e：外枠のぶんの太さ
+  const w = (mw, tr, pr, se, te, mi, sv) => ['match', cls, 'motorway', mw + e, 'trunk', tr + e, 'primary', pr + e, 'secondary', se + e, 'tertiary', te + e,
+    ['minor', 'residential', 'unclassified'], mi + e, 'service', sv + e, ['rail', 'transit'], 1, 0.8 + e * .3];
+  return ['interpolate', ['exponential', 1.5], ['zoom'], 8, w(1.6, 1.2, .8, .4, .3, .2, .1), 12, w(4, 3.2, 2.4, 1.6, 1.2, .6, .3),
+    15, w(11, 9, 7, 5, 4, 2.6, 1.2), 18, w(26, 22, 18, 14, 12, 8, 4)];
+}
+function customize() {
+  const P = dark ? PAL.night : PAL.day;
+  const style = map.getStyle();
+  if (!style || !style.layers) return;
+  for (const ly of style.layers) {
+    const sl = ly['source-layer'] || '', id = ly.id;
+    try {
+      if (ly.type === 'background') map.setPaintProperty(id, 'background-color', P.bg);
+      else if (sl === 'water' && ly.type === 'fill') map.setPaintProperty(id, 'fill-color', P.water);
+      else if (['landcover', 'landuse', 'park'].includes(sl) && ly.type === 'fill') map.setPaintProperty(id, 'fill-opacity', .25);
+      else if (sl === 'building') map.setLayoutProperty(id, 'visibility', 'none');                    // 建物は消してすっきり
+      else if (sl === 'poi' || sl === 'aerodrome_label' || sl === 'mountain_peak') map.setLayoutProperty(id, 'visibility', 'none');   // お店などのアイコンは消す
+      else if (sl === 'transportation' && ly.type === 'line') {
+        const casing = /casing|outline/.test(id);
+        map.setPaintProperty(id, 'line-color', roadColor(P, casing));
+        map.setPaintProperty(id, 'line-width', roadWidth(casing ? 2.5 : 0));
+        map.setPaintProperty(id, 'line-opacity', 1);
+      }
+      if (ly.type === 'symbol') {
+        const tf = map.getLayoutProperty(id, 'text-field');
+        if (tf && /name/.test(JSON.stringify(tf))) map.setLayoutProperty(id, 'text-field', ['coalesce', ['get', 'name:ja'], ['get', 'name']]);
+        if (sl === 'transportation_name' || sl === 'place') { map.setPaintProperty(id, 'text-color', P.label); map.setPaintProperty(id, 'text-halo-color', P.halo); }
+      }
+    } catch (e) {}
+  }
+  addRouteLayers();
+}
+map.on('style.load', customize);
+
+// 昼・夜の切り替え（ワンタップ）
+const SUN = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>';
+const MOON = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>';
+function renderMode() { $('modeBtn').innerHTML = dark ? SUN : MOON; }
+renderMode();
+$('modeBtn').onclick = () => {
+  dark = !dark; store.set('dark', dark);
+  document.body.classList.toggle('day', !dark);
+  renderMode();
+  map.setStyle(STYLE_URL(dark));   // 読み込み後に customize が走り、ルートも描き直す
+  toast(dark ? '夜モード' : '昼モード', 1200);
+};
+
+// ===== ルートの線 =====
+function addRouteLayers() {
+  if (!map.getSource('route')) {
+    map.addSource('route', {type: 'geojson', data: lineGeo(route ? route.coords : [])});
+    map.addSource('ahead', {type: 'geojson', data: lineGeo([])});
+  }
+  const firstSym = (map.getStyle().layers.find(l => l.type === 'symbol') || {}).id;
+  const add = (id, src, color, w, op = 1) => {
+    if (map.getLayer(id)) return;
+    map.addLayer({id, type: 'line', source: src, layout: {'line-cap': 'round', 'line-join': 'round'},
+      paint: {'line-color': color, 'line-opacity': op, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, w * .5, 15, w, 18, w * 2]}}, firstSym);
+  };
+  add('route-casing', 'route', '#1e3a8a', 13, .9);
+  add('route-line', 'route', '#60a5fa', 8);
+  add('ahead-line', 'ahead', '#3b82f6', 8);
+  if (route) { map.getSource('route').setData(lineGeo(route.coords)); }
+}
+const lineGeo = c => ({type: 'Feature', geometry: {type: 'LineString', coordinates: c.length > 1 ? c : []}, properties: {}});
+
+// ===== 現在地 =====
+let me = null, heading = 0, speed = 0, follow = true, navigating = false, watchId = null, lastFix = null;
+const meEl = document.createElement('div');
+meEl.className = 'me';
+meEl.innerHTML = '<svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="rgba(59,130,246,.25)"/><path d="M20 5l11 27-11-6-11 6z" fill="#3b82f6" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>';
+const meMarker = new maplibregl.Marker({element: meEl, rotationAlignment: 'map', pitchAlignment: 'map'});
+let meOnMap = false;
+function setMe(p, hd, spd) {
+  const prev = me;
+  me = p;
+  speed = spd || 0;
+  if (hd != null && !isNaN(hd) && speed > 1.5) heading = hd;
+  else if (prev && hav(prev, me) > 3) heading = bearingOf(prev, me);
+  meMarker.setLngLat(me).setRotation(heading);
+  if (!meOnMap) { meMarker.addTo(map); meOnMap = true; if (!navigating) map.jumpTo({center: me, zoom: 15}); }
+  if (navigating) onMove();
+}
+function startWatch() {
+  if (!navigator.geolocation) { toast('この端末は位置情報に対応していません'); return; }
+  if (watchId !== null) return;
+  watchId = navigator.geolocation.watchPosition(p => {
+    if (simTimer) return;
+    lastFix = Date.now();
+    setMe([p.coords.longitude, p.coords.latitude], p.coords.heading, p.coords.speed);
+  }, e => toast(e.code === 1 ? '位置情報が許可されていません（設定 → プライバシー → 位置情報サービス → Safari）' : '現在地を取得できません', 6000),
+  {enableHighAccuracy: true, maximumAge: 0, timeout: 20000});
+}
+startWatch();
+$('locBtn').onclick = () => {
+  if (!me) { startWatch(); toast('現在地を取得中…'); return; }
+  setFollow(true);
+  if (!navigating) map.easeTo({center: me, zoom: Math.max(map.getZoom(), 15), bearing: 0, pitch: 0, duration: 600});
+};
+
+// スワイプしたら追従を止めて「現在地に戻る」を出す
+function setFollow(v) {
+  follow = v;
+  $('recenter').classList.toggle('hide', v || !navigating);
+  if (v && navigating) camera(true);
+}
+['dragstart', 'rotatestart', 'pitchstart', 'zoomstart'].forEach(ev => map.on(ev, e => { if (e.originalEvent && navigating) setFollow(false); }));
+$('recenter').onclick = () => setFollow(true);
+
+// ===== 検索：①国土地理院（住所・地名）②Photon（お店・施設。支店名も付ける） =====
+let items = [], sugT, sugSeq = 0, destPin = null, place = null;
+const center = () => me || map.getCenter().toArray();
+function row(i, x) {
+  return `<button class="res" data-i="${i}"><span class="ic ${x.src === 'gsi' ? 'gsi' : ''}">${x.src === 'gsi' ? '住所' : '施設'}</span>
+    <div><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div><span class="km">${me ? esc(fmtDist(hav(me, x.p))) : ''}</span></button>`;
+}
+function showList(html) { $('results').innerHTML = html; $('results').classList.toggle('hide', !html); }
+$('q').addEventListener('input', e => {
+  $('clearQ').classList.toggle('hide', !$('q').value);
+  if (e.isComposing) return;
+  clearTimeout(sugT);
+  const q = $('q').value.trim();
+  if (q.length < 2) { showList(''); return; }
+  sugT = setTimeout(() => suggest(q), 400);
+});
+$('q').addEventListener('compositionend', () => $('q').dispatchEvent(new Event('input')));
+$('clearQ').onclick = () => { $('q').value = ''; $('clearQ').classList.add('hide'); showList(''); $('q').focus(); };
+$('f').onsubmit = e => { e.preventDefault(); clearTimeout(sugT); const q = $('q').value.trim(); if (q) suggest(q); $('q').blur(); };
+
+async function suggest(q) {
+  const seq = ++sugSeq, c = center();
+  let gsi = [], poi = [], done = 0;
+  const render = () => {
+    if (seq !== sugSeq) return;
+    items = [...gsi, ...poi.filter(x => !gsi.some(g => hav(g.p, x.p) < 60))];
+    const tail = done < 2 ? '<div class="hint">検索中…</div>' : items.length ? '' : '<div class="hint">見つかりませんでした</div>';
+    showList(items.map((x, i) => row(i, x)).join('') + tail);
+  };
+  // ① 国土地理院 住所検索（優先）
+  fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(q)).then(r => r.json()).then(j => {
+    gsi = (j || []).slice(0, 8).map(f => ({p: f.geometry.coordinates, name: f.properties.title, sub: '国土地理院 住所・地名', src: 'gsi'}))
+      .sort((a, b) => hav(c, a.p) - hav(c, b.p));
+  }).catch(() => {}).finally(() => { done++; render(); });
+  // ② お店・施設（近い順）。お店は OpenStreetMap 本体から支店名を取って「ローソン 〇〇店」に
+  fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=15&lat=${c[1]}&lon=${c[0]}&bbox=122,20,154,46`).then(r => r.json()).then(async j => {
+    poi = j.features.map(f => {
+      const pr = f.properties;
+      const name = pr.name || [pr.street, pr.housenumber].filter(Boolean).join(' ');
+      const sub = [pr.state, pr.city || pr.county, pr.district || pr.locality].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' ');
+      return {p: f.geometry.coordinates, name, sub, src: 'poi', osm: pr.osm_id ? {type: {N: 'node', W: 'way', R: 'relation'}[pr.osm_type], id: pr.osm_id} : null,
+        isPoi: /^(shop|amenity|tourism|leisure)$/.test(pr.osm_key || '')};
+    }).filter(x => x.name).sort((a, b) => hav(c, a.p) - hav(c, b.p));
+    done++; render();
+    if (await addBranches(poi.filter(x => x.isPoi))) render();
+  }).catch(() => { done++; render(); });
+}
+async function addBranches(list) {
+  const by = {node: [], way: []};
+  list.forEach(x => x.osm && by[x.osm.type] && by[x.osm.type].push(x.osm.id));
+  let changed = false;
+  await Promise.all(Object.entries(by).filter(([, v]) => v.length).map(async ([k, v]) => {
+    try {
+      const j = await (await fetch(`https://api.openstreetmap.org/api/0.6/${k}s.json?${k}s=${v.slice(0, 30).join(',')}`)).json();
+      for (const el of j.elements || []) {
+        const x = list.find(y => y.osm.id === el.id && y.osm.type === el.type), t = el.tags || {};
+        if (x && t.branch && !x.name.includes(t.branch)) { x.name = (t.name || x.name) + ' ' + t.branch; changed = true; }
+      }
+    } catch (e) {}
+  }));
+  return changed;
+}
+$('results').onclick = e => {
+  const b = e.target.closest('[data-i]'); if (!b) return;
+  const x = items[+b.dataset.i];
+  showList(''); $('q').blur();
+  showPlace(x);
+};
+map.on('click', () => showList(''));
+
+// 候補をタップ → ピンを立てる
+function pinEl() {
+  const el = document.createElement('div');
+  el.className = 'pin';
+  el.innerHTML = '<svg width="30" height="42" viewBox="0 0 30 42"><path d="M15 1C7.3 1 1 7.2 1 14.9 1 25.4 15 41 15 41s14-15.6 14-26.1C29 7.2 22.7 1 15 1z" fill="#ef4444" stroke="#fff" stroke-width="2"/><circle cx="15" cy="15" r="5.5" fill="#fff"/></svg>';
+  return el;
+}
+function showPlace(x) {
+  place = x;
+  if (destPin) destPin.remove();
+  destPin = new maplibregl.Marker({element: pinEl(), anchor: 'bottom'}).setLngLat(x.p).addTo(map);
+  map.easeTo({center: x.p, zoom: Math.max(map.getZoom(), 15), bearing: 0, pitch: 0, duration: 700});
+  $('plName').textContent = x.name;
+  $('plSub').textContent = [x.sub, me ? '現在地から ' + fmtDist(hav(me, x.p)) : ''].filter(Boolean).join('・');
+  openSheet('placeSheet');
+}
+function openSheet(id) {
+  ['placeSheet', 'routeSheet'].forEach(s => $(s).classList.toggle('hide', s !== id));
+  document.body.classList.toggle('sheeton', !!id);
+  if (id) requestAnimationFrame(() => document.documentElement.style.setProperty('--sheet', $(id).offsetHeight + 'px'));
+}
+$('plClose').onclick = () => { openSheet(null); if (destPin) { destPin.remove(); destPin = null; } };
+$('plRoute').onclick = () => place && planRoute(place);
+
+// ===== ルート検索：Valhalla（方面・出口名）→ だめなら OSRM =====
+let route = null, dest = null, lastReq = 0;
+const ETA_CITY = 1.4, ETA_HW = 1.1;   // 所要時間の補正（信号待ち・混雑のぶん。一般道 ×1.4・高速 ×1.1）
+function decode6(str) {
+  const out = []; let i = 0, lat = 0, lon = 0;
+  while (i < str.length) {
+    for (const k of [0, 1]) {
+      let shift = 0, res = 0, b;
+      do { b = str.charCodeAt(i++) - 63; res |= (b & 31) << shift; shift += 5; } while (b >= 32);
+      const d = res & 1 ? ~(res >> 1) : res >> 1;
+      if (k === 0) lat += d; else lon += d;
+    }
+    out.push([lon / 1e6, lat / 1e6]);
+  }
+  return out;
+}
+// Valhalla の曲がり方 → 表示
+const V = {
+  1: ['start', '出発'], 2: ['start', '出発'], 3: ['start', '出発'], 4: ['arrive', '目的地'], 5: ['arrive', '目的地（右側）'], 6: ['arrive', '目的地（左側）'],
+  7: ['straight', '直進'], 8: ['straight', '直進'], 9: ['sright', 'やや右'], 10: ['right', '右折'], 11: ['right', '大きく右折'],
+  12: ['uturn', 'Uターン'], 13: ['uturn', 'Uターン'], 14: ['left', '大きく左折'], 15: ['left', '左折'], 16: ['sleft', 'やや左'],
+  17: ['straight', '直進して入口へ'], 18: ['sright', '右の入口へ'], 19: ['sleft', '左の入口へ'], 20: ['sright', '右側の出口へ'], 21: ['sleft', '左側の出口へ'],
+  22: ['straight', '直進（分岐）'], 23: ['sright', '右方向（分岐）'], 24: ['sleft', '左方向（分岐）'], 25: ['straight', '合流'],
+  26: ['round', 'ロータリーへ'], 27: ['round', 'ロータリーを出る'], 28: ['straight', 'フェリー'], 29: ['straight', 'フェリーを降りる'],
+  37: ['sright', '右から合流'], 38: ['sleft', '左から合流'],
+};
+const JUNC = new Set([17, 18, 19, 20, 21, 22, 23, 24, 25, 37, 38]);
+const txt = arr => (arr || []).map(e => e.text).filter(Boolean);
+async function fetchValhalla(from, to) {
+  const body = {locations: [{lat: from[1], lon: from[0]}, {lat: to[1], lon: to[0]}], costing: 'auto',
+    directions_options: {units: 'kilometers'}};
+  const res = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(body)));
+  const j = await res.json();
+  if (!j.trip) throw new Error(j.error || 'Valhalla ' + res.status);
+  const leg = j.trip.legs[0], coords = decode6(leg.shape);
+  const mans = leg.maneuvers.map(m => {
+    const [icon, action] = V[m.type] || ['straight', '進む'];
+    const s = m.sign || {};
+    return {idx: m.begin_shape_index, type: m.type, icon, action, junc: JUNC.has(m.type),
+      num: txt(s.exit_number_elements), name: txt(s.exit_name_elements), branch: txt(s.exit_branch_elements), toward: txt(s.exit_toward_elements),
+      road: (m.street_names || [])[0] || '', hw: !!m.highway, toll: !!m.toll, time: m.time || 0, exitCount: m.roundabout_exit_count};
+  });
+  return {coords, mans, src: 'Valhalla'};
+}
+async function fetchOSRM(from, to) {
+  const j = await (await fetch(`https://routing.openstreetmap.de/routed-car/route/v1/driving/${from[0]},${from[1]};${to[0]},${to[1]}?overview=full&geometries=geojson&steps=true`)).json();
+  if (j.code !== 'Ok') throw new Error(j.code);
+  const r = j.routes[0], coords = r.geometry.coordinates;
+  const OM = {left: ['left', '左折'], right: ['right', '右折'], 'slight left': ['sleft', 'やや左'], 'slight right': ['sright', 'やや右'],
+    'sharp left': ['left', '大きく左折'], 'sharp right': ['right', '大きく右折'], uturn: ['uturn', 'Uターン'], straight: ['straight', '直進']};
+  let k = 0;
+  const mans = r.legs[0].steps.map(st => {
+    const mt = st.maneuver.type, mod = st.maneuver.modifier || 'straight';
+    let [icon, action] = OM[mod] || OM.straight;
+    if (mt === 'depart') [icon, action] = ['start', '出発'];
+    if (mt === 'arrive') [icon, action] = ['arrive', '目的地'];
+    if (mt === 'off ramp') action = (mod.includes('left') ? '左' : '右') + '側の出口へ';
+    if (mt === 'fork') action = (mod.includes('left') ? '左' : '右') + '方向（分岐）';
+    // 曲がる地点に一番近い線の点を探す
+    const loc = st.maneuver.location; let best = k, bd = Infinity;
+    for (let i = k; i < coords.length; i++) { const d = hav(coords[i], loc); if (d < bd) { bd = d; best = i; } if (d > bd + 500) break; }
+    k = best;
+    return {idx: best, type: mt, icon, action, junc: ['fork', 'off ramp', 'on ramp', 'merge'].includes(mt),
+      num: [], name: [], branch: [], toward: st.destinations ? st.destinations.split(/[,;:]/).map(x => x.trim()).filter(Boolean).slice(-2) : [],
+      road: st.name || '', hw: (st.intersections || []).some(i => (i.classes || []).includes('motorway')), time: st.duration};
+  });
+  return {coords, mans, src: 'OSRM'};
+}
+async function planRoute(target) {
+  dest = target;
+  if (!me) toast('現在地が取れていないため、地図の中心から出発します', 4000);
+  const from = me || map.getCenter().toArray();
+  const wait = 1100 - (Date.now() - lastReq);           // 公開サーバーの決まり：1秒に1回まで
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  lastReq = Date.now();
+  if (!navigating) {
+    $('rtName').textContent = target.name;
+    $('rtInfo').innerHTML = '<span>ルートを検索中…</span>';
+    $('goBtn').disabled = $('simBtn').disabled = true;
+    openSheet('routeSheet');
+  }
+  let r;
+  try { r = await fetchValhalla(from, target.p); }
+  catch (e) {
+    try { r = await fetchOSRM(from, target.p); toast('Valhalla が使えなかったため、OSRM でルートを出しました', 4000); }
+    catch (e2) { if (navigating) toast('ルートの再検索に失敗しました'); else $('rtInfo').innerHTML = `<span>ルート検索に失敗しました（${esc(e.message)}）</span>`; return; }
+  }
+  buildRoute(r);
+  if (!navigating) {
+    const b = new maplibregl.LngLatBounds();
+    route.coords.forEach(c => b.extend(c));
+    map.fitBounds(b, {padding: {top: 90, bottom: $('routeSheet').offsetHeight + 40, left: 40, right: 40}, bearing: 0, pitch: 0, duration: 800});
+    $('rtInfo').innerHTML = `<b>${fmtTime(route.time)}</b><span>${fmtDist(route.dist)}・${fmtClock(route.time)} 到着</span>`;
+    $('rtNote').textContent = `ルート：${route.src}。時間は信号待ちなどを考えた目安です`;
+    $('goBtn').disabled = $('simBtn').disabled = false;
+  }
+}
+function buildRoute(r) {
+  const coords = r.coords, cum = [0];
+  for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + hav(coords[i - 1], coords[i]));
+  // 曲がる地点ごとの「出発からの距離」と「出発からの時間」（補正つき）
+  let t = 0;
+  const mans = r.mans.map(m => { const o = {...m, at: cum[Math.min(m.idx, cum.length - 1)], t}; t += m.time * (m.hw ? ETA_HW : ETA_CITY); return o; });
+  route = {coords, cum, mans, dist: cum[cum.length - 1], time: t, src: r.src};
+  spoken = {}; offCount = 0;
+  if (map.getSource('route')) { map.getSource('route').setData(lineGeo(coords)); map.getSource('ahead').setData(lineGeo([])); }
+}
+$('rtClose').onclick = () => {
+  openSheet(null); route = null; dest = null;
+  if (destPin) { destPin.remove(); destPin = null; }
+  if (map.getSource('route')) { map.getSource('route').setData(lineGeo([])); map.getSource('ahead').setData(lineGeo([])); }
+};
+
+// ===== 経路上の位置 =====
+function snap(p) {
+  const k = rad(1) * R, c = Math.cos(rad(p[1])), pts = route.coords;
+  let best = {dist: Infinity, along: 0, seg: 0};
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ax = (pts[i][0] - p[0]) * c * k, ay = (pts[i][1] - p[1]) * k, bx = (pts[i + 1][0] - p[0]) * c * k, by = (pts[i + 1][1] - p[1]) * k;
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+    const tt = Math.max(0, Math.min(1, L2 ? -(ax * dx + ay * dy) / L2 : 0));
+    const d = Math.hypot(ax + tt * dx, ay + tt * dy);
+    if (d < best.dist) best = {dist: d, along: route.cum[i] + tt * (route.cum[i + 1] - route.cum[i]), seg: i, t: tt};
+  }
+  return best;
+}
+function pointAt(d) {
+  const {coords, cum} = route;
+  for (let i = 0; i < coords.length - 1; i++) if (cum[i + 1] >= d) {
+    const t = (d - cum[i]) / ((cum[i + 1] - cum[i]) || 1);
+    return [coords[i][0] + t * (coords[i + 1][0] - coords[i][0]), coords[i][1] + t * (coords[i + 1][1] - coords[i][1])];
+  }
+  return coords[coords.length - 1];
+}
+function timeAt(d) {   // 出発から d メートル地点までの時間（曲がる地点の間は距離で割り振る）
+  const ms = route.mans;
+  for (let i = 0; i < ms.length - 1; i++) if (ms[i + 1].at >= d) {
+    const f = (d - ms[i].at) / ((ms[i + 1].at - ms[i].at) || 1);
+    return ms[i].t + f * (ms[i + 1].t - ms[i].t);
+  }
+  return route.time;
+}
+
+// ===== アイコン =====
+const sv = p => `<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const ICON = {
+  straight: sv('<path d="M12 21V4M6.5 9.5L12 4l5.5 5.5"/>'), right: sv('<path d="M7 21V12a4 4 0 0 1 4-4h8M15 4l4 4-4 4"/>'),
+  left: sv('<path d="M17 21V12a4 4 0 0 0-4-4H5M9 4L5 8l4 4"/>'), sright: sv('<path d="M8 21v-7l9-9M11 5h6v6"/>'),
+  sleft: sv('<path d="M16 21v-7L7 5M13 5H7v6"/>'), uturn: sv('<path d="M8 21V9a4 4 0 0 1 8 0v8M12.5 13.5L16 17l3.5-3.5"/>'),
+  round: sv('<circle cx="12" cy="10" r="4"/><path d="M12 21v-7M15 7l3-3M15 4h3v3"/>'), arrive: sv('<path d="M6 21V4M6 4h11l-2.5 4L17 12H6"/>'),
+  start: sv('<path d="M12 2l7 19-7-4-7 4z"/>'),
+};
+
+// ===== 音声・画面点灯（Wake Lock） =====
+let voiceOn = store.get('voice', true), spoken = {}, wakeLock = null;
+const VOICE_ON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+const VOICE_OFF = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+function renderVoice() { $('voiceBtn').innerHTML = voiceOn ? VOICE_ON : VOICE_OFF; }
+renderVoice();
+$('voiceBtn').onclick = () => { voiceOn = !voiceOn; store.set('voice', voiceOn); renderVoice(); try { speechSynthesis.cancel(); } catch (e) {} toast(voiceOn ? '音声案内オン' : '音声案内オフ', 1200); };
+function speak(t) {
+  if (!voiceOn) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'ja-JP'; u.rate = 1.05; speechSynthesis.speak(u); } catch (e) {}
+}
+async function keepAwake(on) {
+  try {
+    if (on && 'wakeLock' in navigator) { wakeLock = await navigator.wakeLock.request('screen'); }
+    else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (navigating && document.visibilityState === 'visible') keepAwake(true); });
+
+// ===== 案内 =====
+let simTimer = null, simDist = 0, offCount = 0, lastReroute = 0;
+function startNav(sim) {
+  if (!route) return;
+  if (!me && !sim) { toast('現在地が取れていません。「試す」で動作確認できます'); return; }
+  navigating = true; spoken = {}; offCount = 0;
+  document.body.classList.add('nav');
+  openSheet(null);
+  $('search').classList.add('hide'); $('banner').classList.remove('hide'); $('navbar').classList.remove('hide');
+  requestAnimationFrame(() => document.documentElement.style.setProperty('--navbar', $('navbar').offsetHeight + 'px'));
+  keepAwake(true);
+  setFollow(true);
+  speak('案内を開始します');                                  // iPhone はタップ直後に一度話させておく必要がある
+  if (sim) {
+    simDist = 0;
+    simTimer = setInterval(() => {
+      const m = nextMan(simDist);
+      const v = m && m.hw ? 25 : 13;                         // 試すとき：高速 時速90km・一般道 時速47km くらい
+      simDist = Math.min(simDist + v, route.dist);
+      setMe(pointAt(simDist), null, v);
+    }, 1000);
+  } else if (me) onMove();
+}
+function stopNav() {
+  navigating = false;
+  clearInterval(simTimer); simTimer = null;
+  document.body.classList.remove('nav');
+  $('search').classList.remove('hide'); $('banner').classList.add('hide'); $('navbar').classList.add('hide'); $('recenter').classList.add('hide');
+  keepAwake(false);
+  try { speechSynthesis.cancel(); } catch (e) {}
+  map.easeTo({pitch: 0, bearing: 0, duration: 600});
+}
+$('goBtn').onclick = () => startNav(false);
+$('simBtn').onclick = () => startNav(true);
+$('endBtn').onclick = () => { stopNav(); $('rtClose').onclick(); };
+
+const minor = m => m.type === 7 || m.type === 8 || m.type === 'new name' || (m.type === 'continue' && m.icon === 'straight');
+const nextMan = along => route.mans.find(m => m.at > along + 8 && !minor(m) && m.icon !== 'start');
+
+// カメラ：進行方向を上に、45〜50度傾けて先を見通す。現在地は画面の下寄り
+function camera(fast) {
+  if (!me || !follow) return;
+  const kmh = speed * 3.6;
+  const zoom = kmh > 80 ? 15.2 : kmh > 45 ? 15.8 : 16.6;
+  const br = $('banner').getBoundingClientRect(), H = window.innerHeight;
+  const land = matchMedia('(orientation: landscape) and (max-height: 600px)').matches;
+  // 縦向き：バナーの下の、下寄りに現在地／横向き：左のパネルの右側の、下寄りに現在地
+  const pad = land ? {top: H * 0.35, bottom: 0, left: br.right, right: 0} : {top: Math.max(0, br.bottom + (H - br.bottom) * 0.35), bottom: 0, left: 0, right: 0};
+  map.easeTo({center: me, bearing: heading, pitch: kmh > 45 ? 50 : 45, zoom,
+    padding: pad,
+    duration: fast ? 500 : 950, easing: t => t});
+}
+
+function onMove() {
+  if (!route) return;
+  const s = snap(me);
+  camera(false);
+  // 進む先のルートだけを濃く
+  const ahead = [pointAt(s.along), ...route.coords.slice(s.seg + 1)];
+  if (map.getSource('ahead')) map.getSource('ahead').setData(lineGeo(ahead));
+
+  // ルートから外れたら探し直す（3回続けて50m以上・5秒に1回まで）
+  if (s.dist > 50 && !simTimer) {
+    if (++offCount >= 3 && Date.now() - lastReroute > 5000) {
+      offCount = 0; lastReroute = Date.now(); speak('ルートを再検索します'); toast('ルートを再検索しています');
+      planRoute(dest);
+    }
+    return;
+  }
+  offCount = 0;
+
+  const rest = route.dist - s.along, nowT = timeAt(s.along), restT = route.time - nowT;
+  $('nTime').textContent = fmtTime(restT);
+  $('nSub').textContent = `${fmtDist(rest)}・${fmtClock(restT)} 到着`;
+  const cur = [...route.mans].reverse().find(m => m.at <= s.along + 8);
+  $('nRoad').textContent = cur && cur.road ? cur.road : '';
+
+  if (rest < 25) {
+    renderBanner({icon: 'arrive', action: '目的地に到着', num: [], name: [dest.name], branch: [], toward: []}, 0, null, false);
+    if (!spoken.arrive) { spoken.arrive = 1; speak('目的地に到着しました。案内を終了します'); clearInterval(simTimer); simTimer = null; }
+    return;
+  }
+  const m = nextMan(s.along) || route.mans[route.mans.length - 1];
+  const d = Math.max(0, m.at - s.along);
+  const then = route.mans.find(x => x.at > m.at + 1 && !minor(x));
+  renderBanner(m, d, then, true);
+
+  // 音声：高速 2km・1km・500m・200m／一般道 500m・200m・50m
+  const hw = (cur && cur.hw) || m.hw;
+  const ths = hw ? [2000, 1000, 500, 200] : [500, 200, 50];
+  for (const th of ths) {
+    const key = m.at + ':' + th;
+    if (d <= th && !spoken[key]) {
+      ths.filter(t => t >= th).forEach(t => spoken[m.at + ':' + t] = 1);
+      const lead = th >= 1000 ? `${th / 1000}キロ先、` : th <= 50 ? 'まもなく、' : `およそ${th}メートル先、`;
+      const where = [...m.name, ...m.branch].join('、');
+      const tw = m.toward.length ? '、' + m.toward.join('、') + '方面です' : 'です';
+      speak(lead + (where ? where + '、' : '') + m.action + tw);
+      break;
+    }
+  }
+}
+
+// バナー：次の分岐までの距離・方向アイコン・出口名や方面（特大）。500m・200m 手前で色が変わる
+function renderBanner(m, d, then, live) {
+  const b = $('banner');
+  b.classList.toggle('n500', live && d <= 500 && d > 200);
+  b.classList.toggle('n200', live && d <= 200);
+  $('bIcon').innerHTML = ICON[m.icon] || ICON.straight;
+  const dt = live ? fmtDist(d).split(' ') : ['到着', ''];
+  $('bDist').innerHTML = `${esc(dt[0])}<small>${esc(dt[1] || '')}</small>`;
+  $('bAct').textContent = m.action + (m.icon === 'round' && m.exitCount ? `（${m.exitCount}番目の出口）` : '');
+  const chips = [
+    ...m.num.map(t => `<span class="num">${esc(t)}</span>`),
+    ...[...m.branch, ...m.name].slice(0, 2).map(t => `<span>${esc(t)}</span>`),
+    ...(m.toward.length ? [`<span class="tw">${esc(m.toward.slice(0, 3).join('・'))} 方面</span>`] : []),
+  ];
+  if (!chips.length && m.road && live) chips.push(`<span class="tw">${esc(m.road)}</span>`);
+  $('bSign').innerHTML = chips.join('');
+  $('bSign').classList.toggle('hide', !chips.length);
+  if (then && live) {
+    $('bThen').innerHTML = `<span>その先</span><b>${fmtDist(then.at - m.at)}</b>${ICON[then.icon] || ''}<span class="tt">${esc(then.action)}${then.toward.length ? '　' + esc(then.toward.join('・')) + ' 方面' : ''}</span>`;
+    $('bThen').classList.remove('hide');
+  } else $('bThen').classList.add('hide');
+}
+
+window.addEventListener('resize', () => { if (navigating) { document.documentElement.style.setProperty('--navbar', $('navbar').offsetHeight + 'px'); camera(true); } });
+}
+</script>
+</body>
+</html>
