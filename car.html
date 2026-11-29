@@ -166,6 +166,13 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 .nbtn{flex:none;width:48px;height:48px;border-radius:50%;background:var(--card2);display:grid;place-items:center}
 #endBtn{flex:none;height:52px;padding:0 22px;border-radius:26px;background:var(--hot);color:#fff;font-weight:800;touch-action:manipulation;position:relative;z-index:1}
 #speedBtn{font-weight:900;font-size:16px;color:var(--acc)}
+#volPanel{position:fixed;z-index:30;right:12px;bottom:calc(var(--navbar,96px) + 12px);width:260px;background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:12px;color:var(--ink)}
+#volPanel .vrow{display:flex;gap:6px;margin-bottom:10px}
+#volPanel .vrow button{flex:1;height:44px;border-radius:12px;background:var(--card2);color:var(--ink);font-weight:800;font-size:15px}
+#volPanel .vrow button.on{background:var(--blue);color:#fff}
+#volPanel .vhead{display:flex;justify-content:space-between;font-size:13px;color:var(--sub);margin:2px 2px 6px}
+#volPanel .vhead b{color:var(--ink)}
+#volRange{width:100%;height:32px;accent-color:var(--blue)}
 #spBox{position:fixed;z-index:15;left:12px;bottom:calc(var(--navbar,96px) + 44px);width:72px;height:72px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);border:3px solid var(--line);display:grid;place-items:center;align-content:center;color:var(--ink);line-height:1}
 #spBox b{font-size:28px;font-weight:900;font-variant-numeric:tabular-nums}
 #spBox small{font-size:11px;color:var(--sub);margin-top:2px}
@@ -204,6 +211,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   #locBtn,body.nav #locBtn,body.sheeton #locBtn{bottom:12px}
   #zoomBox,body.nav #zoomBox,body.sheeton #zoomBox{bottom:140px}
   #recenter{left:auto;right:80px;transform:none;bottom:12px}
+  #volPanel{bottom:12px;right:calc(env(safe-area-inset-right) + 80px)}
   #spBox{left:calc(env(safe-area-inset-left) + min(340px,40vw) + 20px);bottom:12px}
 }
 </style>
@@ -284,6 +292,14 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <button id="endBtn">終了</button>
 </div>
 
+<div id="volPanel" class="hide">
+  <div class="vrow"><button data-mode="voice">音声</button><button data-mode="chime">チャイム</button><button data-mode="off">オフ</button></div>
+  <div id="volRow">
+    <div class="vhead">音量 <b id="volVal">100%</b></div>
+    <div class="vrow"><button data-vol="小">小</button><button data-vol="中">中</button><button data-vol="大">大</button></div>
+    <input id="volRange" type="range" min="10" max="250" step="5" value="100">
+  </div>
+</div>
 <div id="spBox" class="hide"><b id="spNow">0</b><small>km/h</small></div>
 <button id="recenter" class="hide">
   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 19-7-4-7 4z"/></svg>現在地に戻る
@@ -311,8 +327,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 10;
-const APP_NEWS = ['sounds フォルダに音声ファイルがあれば、ファイルだけで案内（声が混ざらない）', 'ファイルが無い案内は方向ごとのチャイム', '案内中に現在の速度を表示・所要時間は渋滞なしで計算'];
+const APP_VER = 12;
+const APP_NEWS = ['新しい音声に対応：しばらく道なり／その先／目的地の左右／ジャンクション／料金所', '右折・左折専用レーン、進む車線の案内（車線データがある所だけ）', 'GPSが弱いとき・ルートに戻ったとき・1時間ごとの休憩のお知らせ'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -795,25 +811,26 @@ async function overpass(q) {
 }
 async function enrichHighway(rt) {
   // 高速の区間（曲がる地点の間で hw のもの）の点を間引いて、線の周りを検索
-  const hwSeg = rt.mans.map((m, i) => [m.at, rt.mans[i + 1] ? rt.mans[i + 1].at : rt.dist, m.hw]).filter(x => x[2]);
+  const hwSeg = rt.mans.map((m, i) => [m.at, rt.mans[i + 1] ? rt.mans[i + 1].at : rt.dist, m.hw || m.toll]).filter(x => x[2]);
   if (!hwSeg.length) return;
   const pts = []; let last = -Infinity;
   for (let i = 0; i < rt.coords.length; i++) {
     const d = rt.cum[i];
-    if (!hwSeg.some(([a, b]) => d >= a - 300 && d <= b + 300)) continue;
+    if (!hwSeg.some(([a, b]) => d >= a - 300 && d <= b + 1500)) continue;   // 出口の先の料金所も入るように
     if (d - last >= 300) { pts.push(rt.coords[i]); last = d; }
   }
   if (pts.length < 2) return;
   const step = Math.ceil(pts.length / 400);
   const line = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map(p => p[1].toFixed(5) + ',' + p[0].toFixed(5)).join(',');
   try {
-    const j = await overpass(`[out:json][timeout:25];(node["highway"="motorway_junction"](around:40,${line});nwr["highway"~"^(services|rest_area)$"](around:300,${line}););out center tags;`);
+    const j = await overpass(`[out:json][timeout:25];(node["highway"="motorway_junction"](around:40,${line});nwr["highway"~"^(services|rest_area)$"](around:300,${line});node["barrier"="toll_booth"](around:80,${line}););out center tags;`);
     if (route !== rt && !routes.includes(rt)) return;
-    const juncs = [], sapa = new Map();
+    const juncs = [], sapa = new Map(), tolls = [];
     for (const el of j.elements) {
       const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
       if (lat == null) continue;
       const s2 = snapOn(rt, [lon, lat]);
+      if (t.barrier === 'toll_booth') { if (s2.dist < 40) tolls.push(s2.along); continue; }
       if (t.highway === 'motorway_junction') { if (s2.dist < 40 && (t.name || t.ref)) juncs.push({at: s2.along, name: t.name || t.ref}); continue; }
       if (s2.dist > 300) continue;
       let name = (t.name || '').replace(/サービスエリア/, 'SA').replace(/パーキングエリア/, 'PA');
@@ -830,6 +847,7 @@ async function enrichHighway(rt) {
       if (jn) m.name = [jn.name];
     }
     rt.sapa = [...sapa.values()].sort((a, b) => a.at - b.at);
+    rt.tolls = tolls.sort((a, b) => a - b).filter((x, i, a) => x > 300 && (i === 0 || x - a[i - 1] > 500));   // 近いものは1つに・出発直後は除く
   } catch (e) { /* 取れなくても案内はできる */ }
 }
 function snapOn(rt, p) { const keep = route; route = rt; const r = snap(p); route = keep; return r; }
@@ -946,6 +964,9 @@ const CLIPS = {
   fork_right: '分岐を右方向です', fork_left: '分岐を左方向です', fork_straight: '分岐を直進です',
   enter: '入口です', merge: '合流です。ご注意ください', round: 'ロータリーです',
   arrive: '目的地に到着しました', start: '案内を開始します', reroute: 'ルートを再検索します', sa: 'この先、休憩施設があります',
+  keep: 'しばらく道なりです', then: 'その先、', dest_right: '目的地は右側です', dest_left: '目的地は左側です', jct: 'ジャンクションです',
+  gps_weak: 'GPSの電波が弱くなっています', rest: '1時間走行しました。休憩しませんか', onroute: 'ルートに戻りました', toll: 'まもなく料金所です',
+  lane_rightonly: '右折専用レーンがあります', lane_leftonly: '左折専用レーンがあります', lane_right: '右側の車線をお進みください', lane_left: '左側の車線をお進みください',
 };
 const SOUND_DIR = 'sounds/';
 let sound = store.get('sound', 'voice'), spoken = {}, wakeLock = null, actx = null;
@@ -953,6 +974,23 @@ if (!SND[sound]) sound = 'voice';
 const buffers = {};          // 名前 → AudioBuffer（無いファイルは null）
 const hasFiles = () => Object.values(buffers).some(Boolean);
 let loading = null, playEnd = 0;
+// 音量：すべての音をここに通す（1 = そのまま。1より大きいと増幅。割れないように最後にリミッター）
+let vol = +store.get('vol', 1); if (!(vol > 0)) vol = 1;
+let master = null;
+function outNode() {
+  if (!master) {
+    const lim = actx.createDynamicsCompressor();
+    lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .1;
+    master = actx.createGain(); master.gain.value = vol;
+    master.connect(lim).connect(actx.destination);
+  }
+  return master;
+}
+function setVol(v) {
+  vol = Math.max(.1, Math.min(2.5, v)); store.set('vol', vol);
+  if (master) master.gain.setValueAtTime(vol, actx.currentTime);
+  renderVolPanel();
+}
 function renderVoice() { $('voiceBtn').innerHTML = SND[sound].ic; $('voiceBtn').style.opacity = sound === 'off' ? .5 : 1; }
 renderVoice();
 function prepAudio() {   // タップの直後に呼ぶ（iPhone は音を鳴らす準備にタップが必要）
@@ -963,7 +1001,7 @@ function prepAudio() {   // タップの直後に呼ぶ（iPhone は音を鳴ら
     actx.resume();
     // ごく短い無音を鳴らして、iPhone の音のロックを確実に外す
     const b = actx.createBuffer(1, 1, 22050), src = actx.createBufferSource();
-    src.buffer = b; src.connect(actx.destination); src.start(0);
+    src.buffer = b; src.connect(outNode()); src.start(0);
   } catch (e) {}
   if (sound === 'voice' && !loading) loading = loadClips();
   // 音声ファイルが1つでもあれば、ファイルだけで案内する（声が混ざらないように）。無ければブラウザ内の音声合成
@@ -991,7 +1029,7 @@ function tones(t, list, len = .35, type = 'sine') {   // [周波数, 開始の�
     const o = actx.createOscillator(), g = actx.createGain();
     o.type = type; o.frequency.value = hz;
     g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.38, t + d + .012); g.gain.exponentialRampToValueAtTime(.001, t + d + l);
-    o.connect(g).connect(actx.destination); o.start(t + d); o.stop(t + d + l + .05);
+    o.connect(g).connect(outNode()); o.start(t + d); o.stop(t + d + l + .05);
     end = Math.max(end, t + d + l);
   });
   return end;
@@ -1086,21 +1124,54 @@ function phrase(m, dist) {
   if (spot) parts.push(spot);
   if (m.toward.length) parts.push(m.toward.slice(0, 3).map(sayName).join('、') + '方面');
   else if (m.road && !m.junc && m.icon !== 'arrive') parts.push(sayName(m.road));
-  parts.push(m.icon === 'arrive' ? '目的地です' : m.action.replace(/（.*?）/g, '').replace(/へ$/, '') + 'です');
+  parts.push(m.icon === 'arrive' ? (m.type === 5 ? '目的地は右側です' : m.type === 6 ? '目的地は左側です' : '目的地です') : m.action.replace(/（.*?）/g, '').replace(/へ$/, '') + 'です');
   return parts.join('、');
+}
+// 車線：右折専用／左折専用レーン、または進む車線が片側に寄っているとき
+const LANE_TXT = {lane_rightonly: '右折専用レーンがあります', lane_leftonly: '左折専用レーンがあります', lane_right: '右側の車線をお進みください', lane_left: '左側の車線をお進みください'};
+function laneSay(m) {
+  const L = m.lanes;
+  if (!L || L.length < 2) return null;
+  const ind = l => (l.indications || []).filter(x => x !== 'none');
+  const only = dir => L.some(l => ind(l).length && ind(l).every(x => x === dir || x === 'sharp ' + dir));
+  if (m.icon === 'right' && only('right')) return 'lane_rightonly';
+  if (m.icon === 'left' && only('left')) return 'lane_leftonly';
+  const v = L.map(l => !!l.valid), n = v.filter(Boolean).length;
+  if (!n || n === L.length) return null;
+  const first = v.indexOf(true), last = v.lastIndexOf(true);
+  if (last - first + 1 !== n) return null;                     // 進む車線がとびとび
+  if (last === L.length - 1 && first > 0) return 'lane_right';
+  if (first === 0 && last < L.length - 1) return 'lane_left';
+  return null;
+}
+const isJct = m => m.junc && [...m.name, ...m.branch].some(x => /JCT|ジャンクション/i.test(x)) && ![20, 21, 'off ramp'].includes(m.type);
+// 1つの案内で流すもの（音声ファイルの並びと、音声合成の文）
+function plan(m, dist, hw) {
+  let acts = actsFor(m), more = [], text = phrase(m, dist);
+  const files = hasFiles();
+  if (isJct(m) && (!files || buffers.jct)) { more.push(acts); acts = ['jct']; }
+  const ln = dist !== 'soon' && dist !== 'd2km' ? laneSay(m) : null;
+  if (ln) { more.push([ln]); text += '。' + LANE_TXT[ln]; }
+  const nx = route.mans.find(x => x.at > m.at + 1 && !minor(x));
+  if ((dist === 'd200' || dist === 'soon') && nx && nx.icon !== 'arrive' && nx.at - m.at < (hw ? 400 : 150) && (!files || buffers.then)) {
+    more.push(['then'], actsFor(nx));
+    text += '。その先、' + (nx.action.replace(/（.*?）/g, '').replace(/へ$/, '')) + 'です';
+  }
+  return {acts, more, text};
 }
 // 次の案内の文を、先に取っておく（その場で取ると間に合わないことがあるため）
 let prefetched = null;
 function prefetchFor(m, hw) {
   if (sound !== 'voice' || !m || prefetched === m) return;
   prefetched = m;
-  (hw ? ['d2km', 'd1km', 'd500', 'd200'] : ['d500', 'd200', 'soon']).forEach(d => getTTS(phrase(m, d)));
+  (hw ? ['d2km', 'd1km', 'd500', 'd200'] : ['d500', 'd200', 'soon']).forEach(d => getTTS(plan(m, d, hw).text));
 }
 
 // 案内の音：「ポンッ」→（音声）。音声は text があればオンライン合成、だめなら音声ファイル（dist＋acts）、それもなければポンッだけ
-async function announce(dist, acts, strong, text) {
+async function announce(dist, acts, strong, text, more = [], soft = false) {
   if (sound === 'off' || !actx) return;
   let online = null;
+  if (sound === 'voice' && loading) await Promise.race([loading, new Promise(r => setTimeout(r, 1500))]);   // 音声ファイルの読み込み中なら少し待つ
   if (sound === 'voice' && text && piper && !hasFiles()) {
     // 作っておいた音声を待つのは最大 1.5 秒まで（遅れて喋るより、チャイムのほうがいい）
     online = await Promise.race([getTTS(text), new Promise(r => setTimeout(() => r(null), 1500))]);
@@ -1110,19 +1181,19 @@ async function announce(dist, acts, strong, text) {
     let t = Math.max(actx.currentTime + .05, playEnd);        // 前の案内と重ならないように
     const act0 = sound === 'voice' ? (acts || []).find(k => buffers[k]) : null;
     if (online || act0) t = chimeAt(t, strong);                // 音声があるときは「ポンッ」→ 音声
-    else { playEnd = navChimeAt(t, chimeKind(acts), strong); return; }   // 音声がないときは方向ごとのチャイム
+    else { if (!soft) playEnd = navChimeAt(t, chimeKind(acts), strong); return; }   // 音声がないときは方向ごとのチャイム（お知らせだけのものは鳴らさない）
     if (sound === 'voice' && online) {
       const src = actx.createBufferSource();
-      src.buffer = online; src.connect(actx.destination); src.start(t + .05);
+      src.buffer = online; src.connect(outNode()); src.start(t + .05);
       playEnd = t + .05 + online.duration;
       return;
     }
     if (sound === 'voice') {
       const act = (acts || []).find(k => buffers[k]);
-      const seq = act ? [dist && buffers[dist] ? dist : null, act].filter(Boolean) : [];   // 動作の音声が無いときは「ポンッ」だけ
+      const seq = act ? [dist && buffers[dist] ? dist : null, act, ...more.map(g => g.find(k => buffers[k]))].filter(Boolean) : [];   // 動作の音声が無いときは「ポンッ」だけ
       for (const k of seq) {
         const src = actx.createBufferSource();
-        src.buffer = buffers[k]; src.connect(actx.destination); src.start(t + .05);
+        src.buffer = buffers[k]; src.connect(outNode()); src.start(t + .05);
         t += .05 + buffers[k].duration;
       }
     }
@@ -1132,7 +1203,7 @@ async function announce(dist, acts, strong, text) {
 // 案内の種類 → 動作の音声の候補
 function actsFor(m) {
   const T = m.type, L = /left/.test(m.icon), Rt = /right/.test(m.icon);
-  if (m.icon === 'arrive') return ['arrive'];
+  if (m.icon === 'arrive') return m.type === 5 ? ['dest_right', 'arrive'] : m.type === 6 ? ['dest_left', 'arrive'] : ['arrive'];
   if ([20, 21, 'off ramp'].includes(T)) return [L ? 'exit_left' : 'exit_right', 'exit'];
   if ([22, 23, 24, 'fork'].includes(T)) return [L ? 'fork_left' : Rt ? 'fork_right' : 'fork_straight', L ? 'sleft' : Rt ? 'sright' : 'straight'];
   if ([17, 18, 19, 'on ramp'].includes(T)) return ['enter', L ? 'sleft' : Rt ? 'sright' : 'straight'];
@@ -1144,13 +1215,36 @@ function actsFor(m) {
   if (m.icon === 'right' || m.icon === 'left') return [m.icon];
   return ['straight'];
 }
-$('voiceBtn').onclick = () => {
-  const order = ['voice', 'chime', 'off'];
-  sound = order[(order.indexOf(sound) + 1) % 3];
-  store.set('sound', sound); renderVoice(); prepAudio();
-  toast(SND[sound].label, 2000);
-  if (sound !== 'off') announce(null, ['start'], false, sound === 'voice' ? '音声案内です' : null);
-};
+const VOL_PRESET = {小: .5, 中: 1, 大: 1.8};
+function renderVolPanel() {
+  document.querySelectorAll('#volPanel [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === sound));
+  document.querySelectorAll('#volPanel [data-vol]').forEach(b => b.classList.toggle('on', Math.abs(VOL_PRESET[b.dataset.vol] - vol) < .01));
+  $('volRange').value = Math.round(vol * 100);
+  $('volVal').textContent = Math.round(vol * 100) + '%';
+  $('volRow').style.opacity = sound === 'off' ? .4 : 1;
+}
+let volT = null;
+function volPanel(open) {
+  $('volPanel').classList.toggle('hide', !open);
+  clearTimeout(volT);
+  if (open) { document.documentElement.style.setProperty('--navbar', $('navbar').offsetHeight + 'px'); renderVolPanel(); volT = setTimeout(() => volPanel(false), 8000); }
+}
+const volKeep = () => { clearTimeout(volT); volT = setTimeout(() => volPanel(false), 8000); };
+let testT = null;
+function volTest() {   // 変えたら少し待って試し鳴らし
+  clearTimeout(testT);
+  testT = setTimeout(() => { if (sound !== 'off') announce(null, ['start'], false, sound === 'voice' ? '音声案内です' : null); }, 250);
+}
+$('voiceBtn').onclick = () => { prepAudio(); volPanel($('volPanel').classList.contains('hide')); };
+document.querySelectorAll('#volPanel [data-mode]').forEach(b => b.onclick = () => {
+  sound = b.dataset.mode; store.set('sound', sound); renderVoice(); prepAudio(); renderVolPanel(); volKeep(); volTest();
+});
+document.querySelectorAll('#volPanel [data-vol]').forEach(b => b.onclick = () => { setVol(VOL_PRESET[b.dataset.vol]); volKeep(); volTest(); });
+$('volRange').oninput = () => { setVol($('volRange').value / 100); volKeep(); };
+$('volRange').onchange = () => { volTest(); };
+document.addEventListener('pointerdown', e => {
+  if (!$('volPanel').classList.contains('hide') && !e.target.closest('#volPanel,#voiceBtn')) volPanel(false);
+});
 // 画面のどこかを触ったら音の準備（iPhone は一度タップされないと音が出ない）
 document.addEventListener('touchend', () => { if (actx && actx.state !== 'running') actx.resume(); }, {passive: true});
 async function keepAwake(on) {
@@ -1166,7 +1260,7 @@ let simTimer = null, simDist = 0, offCount = 0, lastReroute = 0, simMul = 1;
 function startNav(sim) {
   if (!route) return;
   if (!me && !sim) { toast('現在地が取れていません。「試す」で動作確認できます'); return; }
-  navigating = true; spoken = {}; offCount = 0; zoomAdj = 0;
+  navigating = true; spoken = {}; offCount = 0; zoomAdj = 0; lastMan = null; restT0 = Date.now();
   document.body.classList.add('nav');
   openSheet(null);
   $('search').classList.add('hide'); $('navTop').classList.remove('hide'); $('navbar').classList.remove('hide'); $('spBox').classList.remove('hide');
@@ -1192,7 +1286,7 @@ function stopNav() {
   navigating = false;
   clearInterval(simTimer); simTimer = null; dr = null; $('drBadge').classList.add('hide');
   document.body.classList.remove('nav');
-  $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide'); hideJunc(); setList(false); $('recenter').classList.add('hide'); $('speedBtn').classList.add('hide'); $('spBox').classList.add('hide');
+  $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide'); hideJunc(); setList(false); $('recenter').classList.add('hide'); $('speedBtn').classList.add('hide'); $('spBox').classList.add('hide'); volPanel(false);
   keepAwake(false);
   map.easeTo({pitch: 0, bearing: 0, duration: 600});
 }
@@ -1222,7 +1316,7 @@ setInterval(() => {
   if (!navigating || simTimer || !route || !lastFix) return;
   const lost = Date.now() - lastFix;
   if (lost < 3000 || lost > 300000 || goodSpeed < 1.5) return;
-  if (!dr) { dr = {along: curAlong}; $('drBadge').classList.remove('hide'); }
+  if (!dr) { dr = {along: curAlong}; $('drBadge').classList.remove('hide'); announce(null, ['gps_weak'], false, 'GPSの電波が弱くなっています', [], true); }
   dr.along = Math.min(dr.along + goodSpeed, route.dist - 5);
   setMe(pointAt(dr.along), null, goodSpeed);
 }, 1000);
@@ -1263,6 +1357,7 @@ function onMove() {
     }
     return;
   }
+  if (offCount >= 2 && !simTimer) announce(null, ['onroute'], false, 'ルートに戻りました', [], true);   // 外れかけて戻った
   offCount = 0;
 
   const rest = route.dist - s.along, nowT = timeAt(s.along);
@@ -1311,16 +1406,28 @@ function onMove() {
   const hw = (cur && cur.hw) || m.hw;
   prefetchFor(m, hw);
   const ths = hw ? [2000, 1000, 500, 200] : [500, 200, 50];
-  for (const th of ths) {
+  for (const th of [...ths].reverse()) {   // いちばん近い区切りから（曲がった直後に次が近いとき「500m先」と言わないように）
     const key = m.at + ':' + th;
     if (d <= th && !spoken[key]) {
       ths.filter(t => t >= th).forEach(t => spoken[m.at + ':' + t] = 1);
       const dist = {2000: 'd2km', 1000: 'd1km', 500: 'd500', 200: 'd200', 50: 'soon'}[th];
-      announce(dist, actsFor(m), th <= 200, phrase(m, dist));
+      const pl = plan(m, dist, hw);
+      announce(dist, pl.acts, th <= 200, pl.text, pl.more);
       break;
     }
   }
+  // しばらく道なり：曲がり終えて、次の案内まで遠いとき（一般道 2km・高速 5km 以上）
+  if (lastMan !== m) {
+    if (lastMan && d > (hw ? 5000 : 2000) && !spoken['keep' + m.at]) { spoken['keep' + m.at] = 1; announce(null, ['keep'], false, 'しばらく道なりです', [], true); }
+    lastMan = m;
+  }
+  // 料金所：500m 手前
+  const tb = (route.tolls || []).find(x => x > s.along + 30 && x - s.along <= 500);
+  if (tb && !spoken['toll' + tb]) { spoken['toll' + tb] = 1; announce(null, ['toll'], false, 'まもなく料金所です', [], true); }
+  // 1時間ごとに休憩のお知らせ（試すときは使わない）
+  if (!simTimer && Date.now() - restT0 >= 3600000) { restT0 = Date.now(); announce(null, ['rest'], false, '1時間走行しました。休憩しませんか', [], true); }
 }
+let lastMan = null, restT0 = Date.now();
 
 // ===== バナーをタップ → バナーの中が一覧に（大きさはそのまま・縦にスクロール）=====
 let listOn = false, samples = [];
