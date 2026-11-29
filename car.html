@@ -430,8 +430,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 29;
-const APP_NEWS = ['高速を降りたあとの SA・PA は出さないように', '料金所も一覧に表示（¥）', '交差点に近づいたときの拡大を控えめに', 'このお知らせは OK で閉じるように'];
+const APP_VER = 31;
+const APP_NEWS = ['JCT（豊田東JCT など）が「出口」と表示・案内されていたのを「左方向（JCT）」「ジャンクションです。分岐を左方向です」に', 'SA・PA は高速の本線沿いのものだけに', '「試す」の倍速に ×100'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1153,7 +1153,22 @@ function buildRoute(r) {
   // 曲がる地点ごとの「出発からの距離」と「出発からの時間」（補正つき）
   let t = 0;
   const mans = r.mans.map(m => { const o = {...m, at: cum[Math.min(m.idx, cum.length - 1)], t}; t += m.time * (m.hw ? ETA_HW : ETA_CITY); return o; });
-  return {coords, cum, mans, dist: cum[cum.length - 1], time: t, src: r.src, shape6: r.shape6, toll: r.toll, hw: r.hw, req: r.req};
+  const rt = {coords, cum, mans, dist: cum[cum.length - 1], time: t, src: r.src, shape6: r.shape6, toll: r.toll, hw: r.hw, req: r.req};
+  fixJct(rt);
+  return rt;
+}
+// ルート検索では JCT（高速から別の高速へ移る所）も「出口」として返ってくるので、JCT は「分岐」として扱う
+//   名前に JCT・ジャンクションが付いている、または名前が無くても次の案内が 3km 以上先の高速の上なら JCT
+function fixJct(rt) {
+  rt.mans.forEach((m, i) => {
+    if (![20, 21, 'off ramp'].includes(m.type) && !m.jctExit) return;
+    const named = [...m.name, ...m.branch].some(x => /JCT|ジャンクション/i.test(x));
+    const nx = rt.mans[i + 1], longHw = m.hw && nx && nx.hw && nx.at - m.at > 3000;   // 次の案内も高速の上なら、降りていない
+    if (named || longHw) {
+      m.jctExit = true;
+      m.action = (/left/.test(m.icon) ? '左' : '右') + '方向（JCT）';
+    }
+  });
 }
 function selectRoute(i, fit) {
   route = routes[i];
@@ -1164,7 +1179,7 @@ function selectRoute(i, fit) {
     map.getSource('alts').setData({type: 'FeatureCollection', features: navigating ? [] : routes.map((r, k) => k === i ? null :
       {type: 'Feature', properties: {k}, geometry: {type: 'LineString', coordinates: r.coords}}).filter(Boolean)});
   }
-  if (!route.interDone) { route.interDone = true; enrichSapa(route); enrichHighway(route); enrichJunctions(route).then(() => enrichLanes(route)); }
+  if (!route.interDone) { route.interDone = true; { const r = route; r.mainReady = new Promise(res => r._mainRes = res); } enrichSapa(route); enrichHighway(route); enrichJunctions(route).then(() => enrichLanes(route)); }
   if (navigating) return;
   if (fit) {
     const b = new maplibregl.LngLatBounds();
@@ -1279,14 +1294,18 @@ async function enrichSapa(rt, tryNo = 0) {
   const hasHw = rt.mans.some(m => m.hw || m.toll);
   // その地点を含む区間が「高速の本線」か（出口・入口のランプの区間は除く）
   const RAMP = [17, 18, 19, 20, 21, 'off ramp', 'on ramp'];
-  const segHw = along => { let m = null; for (const x of rt.mans) { if (x.at <= along + 1) m = x; else break; } return !m || ((m.hw || m.toll) && !RAMP.includes(m.type)); };
+  const segHw = along => { let m = null; for (const x of rt.mans) { if (x.at <= along + 1) m = x; else break; } return !m || ((m.hw || m.toll) && !(RAMP.includes(m.type) && along - m.at < 1500)); };
+  // 本線の区間（交差点の形を取るときに一緒に取る）を少し待つ
+  if (rt.mainReady) await Promise.race([rt.mainReady, new Promise(r => setTimeout(r, 20000))]);
+  const ML = rt.mainline && rt.mainline.length ? rt.mainline : null;
+  const onMain = along => ML ? ML.some(([a, b]) => along >= a - 80 && along <= b + 80) : hasHw ? segHw(along) && segHw(along + 300) : true;
   const sapa = new Map();
   for (const el of els.values()) {
     const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
     if (lat == null || !/^(services|rest_area)$/.test(t.highway || '')) continue;
     const s2 = snapOn(rt, [lon, lat]);
     if (s2.dist > 250) continue;                                   // ルートから離れたもの（反対の路線など）は除く
-    if (hasHw && !(segHw(s2.along) && segHw(s2.along + 300))) continue;   // 一般道・降りる直前の横にあるものは除く
+    if (!onMain(s2.along)) continue;                                // 高速の本線沿いでないもの（降りたあと・ランプの横など）は除く
     let name = (t['name:ja'] || t.name || '').replace(/サービスエリア/, 'SA').replace(/パーキングエリア/, 'PA');
     // 種類は名前を優先（OpenStreetMap の種類の登録が名前と食い違っていることがあるため）
     const kind = /PA/.test(name) ? 'PA' : /SA/.test(name) ? 'SA' : t.highway === 'services' ? 'SA' : 'PA';
@@ -1295,7 +1314,7 @@ async function enrichSapa(rt, tryNo = 0) {
     if (!sapa.has(key) || sapa.get(key).at > s2.along) sapa.set(key, {at: s2.along, name: name.replace(/[（(][上下]り?線?[)）]/g, '').trim(), kind});
   }
   rt.sapa = [...sapa.values()].sort((a, b) => a.at - b.at);
-  logLine(`SA・PA検索：${els.size}件見つかり、ルート沿い ${rt.sapa.length}件（${rt.sapa.map(x => x.name).join('、') || 'なし'}）`);
+  logLine(`SA・PA検索：${els.size}件見つかり、ルート沿い ${rt.sapa.length}件（${rt.sapa.map(x => x.name).join('、') || 'なし'}）・本線の判定：${ML ? '道路の種類' : '案内の種類'}`);
   // 表示中の一覧を描き直す
   if (route === rt) {
     if ($('routeSheet').classList.contains('exp')) renderSteps();
@@ -1343,6 +1362,7 @@ async function enrichHighway(rt) {
       const jn = juncs.filter(x => m.at - x.at > -150 && m.at - x.at < 600).sort((a, b) => Math.abs(m.at - a.at) - Math.abs(m.at - b.at))[0];
       if (jn) m.name = [jn.name];
     }
+    fixJct(rt);   // 名前が分かったので JCT かどうか見直す
     rt.tolls = tolls.sort((a, b) => a.at - b.at).filter((x, i, a) => x.at > 300 && (i === 0 || x.at - a[i - 1].at > 500));   // 近いものは1つに・出発直後は除く
     if (route === rt) { if ($('routeSheet').classList.contains('exp')) renderSteps(); if (listOn && navigating) renderList(curAlong); }
   } catch (e) { /* 取れなくても案内はできる */ }
@@ -1396,12 +1416,25 @@ async function enrichJunctions(rt) {
   try {
     await rateWait();
     const body = {encoded_polyline: rt.shape6, costing: 'auto', shape_match: 'edge_walk',
-      filters: {action: 'include', attributes: ['edge.begin_heading', 'edge.end_heading', 'edge.begin_shape_index', 'edge.end_shape_index', 'edge.road_class',
+      filters: {action: 'include', attributes: ['edge.begin_heading', 'edge.end_heading', 'edge.begin_shape_index', 'edge.end_shape_index', 'edge.road_class', 'edge.use', 'edge.toll',
         'node.intersecting_edge.begin_heading', 'node.intersecting_edge.road_class', 'node.intersecting_edge.driveability', 'shape']}};
     const res = await fetch('https://valhalla1.openstreetmap.de/trace_attributes?json=' + encodeURIComponent(JSON.stringify(body)));
     const j = await res.json();
     if (!j.edges || !j.shape) return;
     const pts = decode6(j.shape), edges = j.edges;
+    // 高速の「本線」を走る区間（出発からの距離の範囲）。SA・PA を本線沿いのものだけにするのに使う
+    try {
+      const alongOf = i => pts.length === rt.coords.length ? rt.cum[Math.min(i, rt.cum.length - 1)] : snapOn(rt, pts[Math.min(i, pts.length - 1)]).along;
+      const iv = [];
+      for (const e of edges) {
+        const main = (e.road_class === 'motorway' || (e.road_class === 'trunk' && e.toll)) && e.use !== 'ramp' && e.use !== 'turn_channel';
+        if (!main || e.begin_shape_index == null) continue;
+        const a = alongOf(e.begin_shape_index), b = alongOf(e.end_shape_index);
+        const lo = Math.min(a, b), hi = Math.max(a, b);
+        if (iv.length && lo - iv[iv.length - 1][1] < 60) iv[iv.length - 1][1] = Math.max(iv[iv.length - 1][1], hi); else iv.push([lo, hi]);
+      }
+      rt.mainline = iv;
+    } catch (e) {}
     for (const m of rt.mans) {
       if (m.inter || m.icon === 'start' || m.icon === 'arrive') continue;
       const loc = rt.coords[Math.min(m.idx, rt.coords.length - 1)];
@@ -1421,6 +1454,7 @@ async function enrichJunctions(rt) {
       m.inter = {inH: g.inH, outH: g.outH, inRc: e.road_class, outRc: nx.road_class, others};
     }
   } catch (e) { /* 交差点の形が取れなくても、模式図で表示する */ }
+  finally { if (rt._mainRes) rt._mainRes(); }
 }
 
 // ===== 経路上の位置 =====
@@ -1660,7 +1694,7 @@ function laneSay(m) {
   if (first === 0 && last < L.length - 1) return 'lane_left';
   return null;
 }
-const isJct = m => m.junc && [...m.name, ...m.branch].some(x => /JCT|ジャンクション/i.test(x)) && ![20, 21, 'off ramp'].includes(m.type);
+const isJct = m => m.junc && ([...m.name, ...m.branch].some(x => /JCT|ジャンクション/i.test(x)) || m.jctExit) && (![20, 21, 'off ramp'].includes(m.type) || m.jctExit);
 // 1つの案内で流すもの（音声ファイルの並びと、音声合成の文）
 function plan(m, dist, hw) {
   let acts = actsFor(m), more = [], text = phrase(m, dist);
@@ -1725,6 +1759,7 @@ function actsFor(m) {
   const T = m.type, L = /left/.test(m.icon), Rt = /right/.test(m.icon);
   if (m.icon === 'via') return ['via'];
   if (m.icon === 'arrive') return m.type === 5 ? ['dest_right', 'arrive'] : m.type === 6 ? ['dest_left', 'arrive'] : ['arrive'];
+  if ([20, 21, 'off ramp'].includes(T) && m.jctExit) return [L ? 'fork_left' : 'fork_right', L ? 'sleft' : 'sright'];   // JCT は「分岐を左方向です」
   if ([20, 21, 'off ramp'].includes(T)) return [L ? 'exit_left' : 'exit_right', 'exit'];
   if ([22, 23, 24, 'fork'].includes(T)) return [L ? 'fork_left' : Rt ? 'fork_right' : 'fork_straight', L ? 'sleft' : Rt ? 'sright' : 'straight'];
   if ([17, 18, 19, 'on ramp'].includes(T)) return ['enter', L ? 'sleft' : Rt ? 'sright' : 'straight'];
@@ -1821,7 +1856,7 @@ function stopNav() {
   keepAwake(false);
   map.easeTo({pitch: 0, bearing: 0, duration: 600});
 }
-const SIM_SPEEDS = [1, 2, 4, 8, 10, 12, 16, 50];
+const SIM_SPEEDS = [1, 2, 4, 8, 10, 16, 50, 100];
 $('spdPanel').innerHTML = SIM_SPEEDS.map(v => `<button data-x="${v}">×${v}</button>`).join('');
 function spdPanel(open) {
   $('spdPanel').classList.toggle('hide', !open);
