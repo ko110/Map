@@ -67,6 +67,11 @@ svg{display:block}
 /* ===== 右側のボタン ===== */
 .fab{position:fixed;z-index:15;right:12px;width:54px;height:54px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center;color:var(--ink)}
 #modeBtn{bottom:calc(var(--bot) + 90px)}
+#zoomBox{position:fixed;z-index:15;right:12px;bottom:calc(var(--bot) + 156px);display:flex;flex-direction:column;background:var(--card);border-radius:27px;box-shadow:var(--shadow);overflow:hidden}
+#zoomBox button{width:54px;height:50px;display:grid;place-items:center;color:var(--ink);touch-action:manipulation}
+#zoomBox button+button{border-top:1px solid var(--line)}
+body.sheeton #zoomBox{bottom:calc(var(--sheet,220px) + 142px)}
+body.nav #zoomBox{bottom:calc(var(--navbar,96px) + 142px)}
 #locBtn{bottom:calc(var(--bot) + 24px);color:var(--acc)}
 body.sheeton #modeBtn{bottom:calc(var(--sheet,220px) + 76px)}
 body.sheeton #locBtn{bottom:calc(var(--sheet,220px) + 12px)}
@@ -99,6 +104,14 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 .bthen svg{flex:none;width:22px;height:22px}
 .bthen .tt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* 車線 */
+.blanes{display:flex;gap:4px;justify-content:center;padding:0 16px 12px}
+.blanes span{position:relative;width:38px;height:42px;border-radius:7px;background:rgba(0,0,0,.28);color:rgba(255,255,255,.4)}
+.blanes span.ok{background:#fff;color:#0f5132}
+#banner.n500 .blanes span.ok{color:#b45309}
+#banner.n200 .blanes span.ok{color:#b91c1c}
+.blanes svg{position:absolute;inset:5px 4px;width:30px;height:32px}
+#banner.listing .blanes{display:none!important}
 /* 一覧（バナーをタップ） */
 #bList{list-style:none;margin:0;padding:4px 0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 #bList li{display:flex;align-items:center;gap:10px;padding:8px 16px;border-top:1px solid rgba(255,255,255,.18)}
@@ -150,6 +163,8 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 .nbtn{flex:none;width:48px;height:48px;border-radius:50%;background:var(--card2);display:grid;place-items:center}
 #endBtn{flex:none;height:52px;padding:0 22px;border-radius:26px;background:var(--hot);color:#fff;font-weight:800;touch-action:manipulation;position:relative;z-index:1}
 #speedBtn{font-weight:900;font-size:16px;color:var(--acc)}
+#drBadge{position:absolute;left:16px;top:-30px;background:var(--warn);color:#111;font-size:13px;font-weight:800;border-radius:10px;padding:3px 10px}
+#navbar{position:fixed}
 .nbtn{touch-action:manipulation}
 
 /* ===== 現在地マーカー ===== */
@@ -178,6 +193,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   #bIcon{width:56px;height:56px}
   #modeBtn,body.nav #modeBtn,body.sheeton #modeBtn{bottom:76px}
   #locBtn,body.nav #locBtn,body.sheeton #locBtn{bottom:12px}
+  #zoomBox,body.nav #zoomBox,body.sheeton #zoomBox{bottom:140px}
   #recenter{left:auto;right:80px;transform:none;bottom:12px}
 }
 </style>
@@ -232,6 +248,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
     </div>
   </div>
   <div class="bsign" id="bSign"></div>
+  <div class="blanes hide" id="bLanes"></div>
   <div class="bthen hide" id="bThen"></div>
   <ul id="bList" class="hide"></ul>
   <span class="bmore" id="bMore">一覧</span>
@@ -250,6 +267,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
     <div id="nSub"></div>
     <div id="nRoad"></div>
   </div>
+  <span id="drBadge" class="hide">GPS推測中</span>
   <button class="nbtn hide" id="speedBtn" aria-label="倍速">×1</button>
   <button class="nbtn" id="voiceBtn" aria-label="音声"></button>
   <button id="endBtn">終了</button>
@@ -258,6 +276,10 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <button id="recenter" class="hide">
   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 19-7-4-7 4z"/></svg>現在地に戻る
 </button>
+<div id="zoomBox">
+  <button id="zIn" aria-label="拡大"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="zOut" aria-label="縮小"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+</div>
 <button class="fab" id="modeBtn" aria-label="昼・夜の切り替え"></button>
 <button class="fab" id="locBtn" aria-label="現在地">
   <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 19-7-4-7 4z"/></svg>
@@ -270,8 +292,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 4;
-const APP_NEWS = ['緑の帯をタップで一覧', '分岐の図（高速の分岐・出入口／一般道の分かりにくい交差点）', 'ルート候補を最大3本', '高速道路・有料道路を使わないスイッチ', '実際の進み具合で到着時刻を補正（渋滞にはまると延びる）'];
+const APP_VER = 5;
+const APP_NEWS = ['拡大・縮小ボタン', 'トンネルなどで GPS が途切れても、直前の速さで進み続ける（GPS推測中）', '分岐の手前で走る車線を表示（車線の情報がある道のみ）'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -422,7 +444,7 @@ function addRouteLayers() {
 const lineGeo = c => ({type: 'FeatureCollection', features: c.length > 1 ? [{type: 'Feature', geometry: {type: 'LineString', coordinates: c}, properties: {}}] : []});
 
 // ===== 現在地 =====
-let me = null, heading = 0, speed = 0, follow = true, navigating = false, watchId = null, lastFix = null;
+let me = null, heading = 0, speed = 0, follow = true, navigating = false, watchId = null, lastFix = null, goodSpeed = 0, dr = null, curAlong = 0, lastPos = null;
 const meEl = document.createElement('div');
 meEl.className = 'me';
 meEl.innerHTML = '<svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="rgba(59,130,246,.25)"/><path d="M20 5l11 27-11-6-11 6z" fill="#3b82f6" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>';
@@ -443,8 +465,20 @@ function startWatch() {
   if (watchId !== null) return;
   watchId = navigator.geolocation.watchPosition(p => {
     if (simTimer) return;
-    lastFix = Date.now();
-    setMe([p.coords.longitude, p.coords.latitude], p.coords.heading, p.coords.speed);
+    // 案内中に精度が極端に悪い位置（トンネル内の基地局測位など）は使わない
+    if (navigating && p.coords.accuracy > 80) return;
+    // 速さ：GPS の値がなければ、前の位置との距離÷時間で計算
+    const np = [p.coords.longitude, p.coords.latitude], now = Date.now();
+    let v = p.coords.speed;
+    if (!lastPos) lastPos = {p: np, t: now};
+    else if (now - lastPos.t >= 1000) {
+      if (typeof v !== 'number' || isNaN(v) || v < 0) v = hav(lastPos.p, np) / ((now - lastPos.t) / 1000);
+      lastPos = {p: np, t: now};
+    }
+    lastFix = now;
+    if (v > 1.5) goodSpeed = v;
+    if (dr) { dr = null; $('drBadge').classList.add('hide'); }
+    setMe(np, p.coords.heading, v);
   }, e => toast(e.code === 1 ? '位置情報が許可されていません（設定 → プライバシー → 位置情報サービス → Safari）' : '現在地を取得できません', 6000),
   {enableHighAccuracy: true, maximumAge: 0, timeout: 20000});
 }
@@ -615,7 +649,9 @@ async function fetchValhalla(from, to, alts) {
   const res = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(body)));
   const j = await res.json();
   if (!j.trip) throw new Error(j.error || 'Valhalla ' + res.status);
-  return [j.trip, ...(j.alternates || []).map(a => a.trip)].filter(Boolean).map(parseTrip);
+  const list = [j.trip, ...(j.alternates || []).map(a => a.trip)].filter(Boolean).map(parseTrip);
+  list[0].req = body;       // 1本目だけ、同じ条件で車線の情報を取り直せる
+  return list;
 }
 async function fetchOSRM(from, to, alts) {
   const ex = [opt.noToll ? 'toll' : '', opt.noHw ? 'motorway' : ''].filter(Boolean).join(',');
@@ -638,7 +674,7 @@ async function fetchOSRM(from, to, alts) {
       for (let i = k; i < coords.length; i++) { const d = hav(coords[i], loc); if (d < bd) { bd = d; best = i; } if (d > bd + 500) break; }
       k = best;
       const it = (st.intersections || [])[0];
-      return {idx: best, type: mt, icon, action, junc: ['fork', 'off ramp', 'on ramp', 'merge'].includes(mt),
+      return {idx: best, type: mt, icon, action, junc: ['fork', 'off ramp', 'on ramp', 'merge'].includes(mt), lanes: it && it.lanes && it.lanes.length > 1 ? it.lanes : null,
         num: [], name: [], branch: [], toward: st.destinations ? st.destinations.split(/[,;:]/).map(x => x.trim()).filter(Boolean).slice(-2) : [],
         road: st.name || '', hw: (st.intersections || []).some(i => (i.classes || []).includes('motorway')), time: st.duration,
         inter: it && it.bearings && it.in != null && it.out != null
@@ -681,7 +717,7 @@ function buildRoute(r) {
   // 曲がる地点ごとの「出発からの距離」と「出発からの時間」（補正つき）
   let t = 0;
   const mans = r.mans.map(m => { const o = {...m, at: cum[Math.min(m.idx, cum.length - 1)], t}; t += m.time * (m.hw ? ETA_HW : ETA_CITY); return o; });
-  return {coords, cum, mans, dist: cum[cum.length - 1], time: t, src: r.src, shape6: r.shape6, toll: r.toll, hw: r.hw};
+  return {coords, cum, mans, dist: cum[cum.length - 1], time: t, src: r.src, shape6: r.shape6, toll: r.toll, hw: r.hw, req: r.req};
 }
 function selectRoute(i, fit) {
   route = routes[i];
@@ -692,7 +728,7 @@ function selectRoute(i, fit) {
     map.getSource('alts').setData({type: 'FeatureCollection', features: navigating ? [] : routes.map((r, k) => k === i ? null :
       {type: 'Feature', properties: {k}, geometry: {type: 'LineString', coordinates: r.coords}}).filter(Boolean)});
   }
-  if (!route.interDone) { route.interDone = true; enrichJunctions(route); }
+  if (!route.interDone) { route.interDone = true; enrichJunctions(route).then(() => enrichLanes(route)); }
   if (navigating) return;
   if (fit) {
     const b = new maplibregl.LngLatBounds();
@@ -721,6 +757,24 @@ $('rtClose').onclick = () => {
   if (destPin) { destPin.remove(); destPin = null; }
   if (map.getSource('route')) { map.getSource('route').setData(lineGeo([])); map.getSource('ahead').setData(lineGeo([])); map.getSource('alts').setData(lineGeo([])); }
 };
+
+// ===== 車線（Valhalla に OSRM 形式で同じルートを頼むと、交差点ごとの lanes が返ってくる）=====
+async function enrichLanes(rt) {
+  if (rt.src !== 'Valhalla' || !rt.req) return;
+  try {
+    await rateWait();
+    const res = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify({...rt.req, format: 'osrm', alternates: 0})));
+    const j = await res.json();
+    const steps = (((j.routes || [])[0] || {}).legs || [{}])[0].steps || [];
+    for (const st of steps) {
+      const it = (st.intersections || [])[0];
+      if (!it || !it.lanes || it.lanes.length < 2) continue;
+      const loc = st.maneuver.location;
+      const m = rt.mans.find(x => hav(rt.coords[Math.min(x.idx, rt.coords.length - 1)], loc) < 30);
+      if (m && !m.lanes) m.lanes = it.lanes;
+    }
+  } catch (e) { /* 車線の情報がなくても案内はできる */ }
+}
 
 // ===== 交差点の形（Valhalla の trace_attributes で、ルート上の各交差点につながる道の向きを取る）=====
 async function enrichJunctions(rt) {
@@ -843,7 +897,7 @@ let simTimer = null, simDist = 0, offCount = 0, lastReroute = 0, simMul = 1;
 function startNav(sim) {
   if (!route) return;
   if (!me && !sim) { toast('現在地が取れていません。「試す」で動作確認できます'); return; }
-  navigating = true; spoken = {}; offCount = 0;
+  navigating = true; spoken = {}; offCount = 0; zoomAdj = 0;
   document.body.classList.add('nav');
   openSheet(null);
   $('search').classList.add('hide'); $('navTop').classList.remove('hide'); $('navbar').classList.remove('hide');
@@ -866,7 +920,7 @@ function startNav(sim) {
 }
 function stopNav() {
   navigating = false;
-  clearInterval(simTimer); simTimer = null;
+  clearInterval(simTimer); simTimer = null; dr = null; $('drBadge').classList.add('hide');
   document.body.classList.remove('nav');
   $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide'); hideJunc(); setList(false); $('recenter').classList.add('hide'); $('speedBtn').classList.add('hide');
   keepAwake(false);
@@ -894,11 +948,26 @@ $('endBtn').addEventListener('click', endNav);
 const minor = m => m.type === 7 || m.type === 8 || m.type === 'new name' || (m.type === 'continue' && m.icon === 'straight');
 const nextMan = along => route.mans.find(m => m.at > along + 8 && !minor(m) && m.icon !== 'start');
 
+// トンネルなどで GPS が 3 秒以上途切れたら、直前の速さでルート上を進める（最大 5 分）
+setInterval(() => {
+  if (!navigating || simTimer || !route || !lastFix) return;
+  const lost = Date.now() - lastFix;
+  if (lost < 3000 || lost > 300000 || goodSpeed < 1.5) return;
+  if (!dr) { dr = {along: curAlong}; $('drBadge').classList.remove('hide'); }
+  dr.along = Math.min(dr.along + goodSpeed, route.dist - 5);
+  setMe(pointAt(dr.along), null, goodSpeed);
+}, 1000);
+
+// 拡大・縮小（案内中はボタンで変えた分を保つ）
+let zoomAdj = 0;
+$('zIn').onclick = () => { if (navigating && follow) { zoomAdj = Math.min(zoomAdj + 1, 3); camera(true); } else map.zoomIn(); };
+$('zOut').onclick = () => { if (navigating && follow) { zoomAdj = Math.max(zoomAdj - 1, -5); camera(true); } else map.zoomOut(); };
+
 // カメラ：進行方向を上に、45〜50度傾けて先を見通す。現在地は画面の下寄り
 function camera(fast) {
   if (!me || !follow) return;
   const kmh = speed * 3.6;
-  const zoom = kmh > 80 ? 15.2 : kmh > 45 ? 15.8 : 16.6;
+  const zoom = Math.max(10, Math.min(19, (kmh > 80 ? 15.2 : kmh > 45 ? 15.8 : 16.6) + zoomAdj));
   const br = $('navTop').getBoundingClientRect(), H = window.innerHeight;
   const land = matchMedia('(orientation: landscape) and (max-height: 600px)').matches;
   // 縦向き：バナーの下の、下寄りに現在地／横向き：左のパネルの右側の、下寄りに現在地
@@ -911,6 +980,7 @@ function camera(fast) {
 function onMove() {
   if (!route) return;
   const s = snap(me);
+  curAlong = s.along;
   camera(false);
   // 進む先のルートだけを濃く
   const ahead = [pointAt(s.along), ...route.coords.slice(s.seg + 1)];
@@ -1061,6 +1131,16 @@ function showJunc(m, d, limit, real) {
 }
 function hideJunc() { if (juncFor !== null) { juncFor = null; $('junc').classList.add('hide'); } }
 
+// 車線の表示：進んでいい車線を白く、矢印は車線の行き先
+function lanesHTML(lanes) {
+  const ang = {straight: 0, 'slight right': 40, right: 90, 'sharp right': 135, uturn: 180, 'sharp left': -135, left: -90, 'slight left': -40, none: 0};
+  return lanes.map(l => {
+    const ok = l.active || l.valid;
+    return `<span class="${ok ? 'ok' : ''}">${(l.indications && l.indications.length ? l.indications : ['none']).map(d =>
+      `<svg viewBox="0 0 24 24" style="transform:rotate(${ang[d] ?? 0}deg)"><path d="M12 21V5M7 10l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`).join('')}</span>`;
+  }).join('');
+}
+
 // バナー：次の分岐までの距離・方向アイコン・出口名や方面（特大）。500m・200m 手前で色が変わる
 function renderBanner(m, d, then, live) {
   const b = $('banner');
@@ -1078,6 +1158,10 @@ function renderBanner(m, d, then, live) {
   if (!chips.length && m.road && live) chips.push(`<span class="tw">${esc(m.road)}</span>`);
   $('bSign').innerHTML = chips.join('');
   $('bSign').classList.toggle('hide', !chips.length);
+  // 車線：高速は 1.5km、一般道は 400m 手前から
+  const showLanes = live && m.lanes && d <= (m.hw ? 1500 : 400);
+  $('bLanes').innerHTML = showLanes ? lanesHTML(m.lanes) : '';
+  $('bLanes').classList.toggle('hide', !showLanes);
   if (then && live) {
     $('bThen').innerHTML = `<span>その先</span><b>${fmtDist(then.at - m.at)}</b>${ICON[then.icon] || ''}<span class="tt">${esc(then.action)}${then.toward.length ? '　' + esc(then.toward.join('・')) + ' 方面' : ''}</span>`;
     $('bThen').classList.remove('hide');
