@@ -309,6 +309,10 @@ body.nav .leaflet-control-attribution,body.sheet .leaflet-control-attribution{di
 #news.out{opacity:0;transform:translate(-50%,-56%)}
 #news b{display:block;font-size:13px;color:var(--blue);margin-bottom:4px}
 #news ul{margin:0;padding-left:1.2em;font-size:15px;line-height:1.5}
+#upd{position:fixed;z-index:1250;left:50%;transform:translateX(-50%);top:calc(var(--top) + 118px);display:flex;flex-direction:column;align-items:center;background:var(--blue);color:#fff;border-radius:16px;padding:10px 20px;box-shadow:var(--shadow);font-size:15px}
+#upd span{font-size:12px;opacity:.9}
+#upd b{white-space:nowrap}
+body.nav #upd{display:none}
 /* 拡大・縮小ボタン */
 #zoomBox{position:fixed;z-index:999;right:12px;bottom:calc(var(--bot) + 144px);display:flex;flex-direction:column;background:var(--card);border-radius:24px;box-shadow:var(--shadow);overflow:hidden;transition:bottom .25s}
 #zoomBox button{width:48px;height:46px;display:grid;place-items:center;color:var(--ink)}
@@ -499,6 +503,7 @@ body.sheet #styleBtn,body.nav #styleBtn{display:none}
 </div>
 
 <div id="news" class="hide" role="status"></div>
+<button id="upd" class="hide"></button>
 <div id="toast" class="off"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -533,8 +538,8 @@ document.querySelectorAll('#modes button').forEach(b => {
 });
 
 // ===== 版と更新内容（開いたときに2秒ほど表示）=====
-const APP_VER = 17;
-const APP_NEWS = ['到着時間を実際に近く補正（一般道×2・高速×1.15）', '開いたときに版と更新内容を表示'];
+const APP_VER = 18;
+const APP_NEWS = ['新しい版が出ていたら自動で知らせて、タップで更新'];
 {
   const el = $('news');
   el.innerHTML = `<b>v${APP_VER} を表示中</b><ul>${APP_NEWS.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
@@ -543,6 +548,24 @@ const APP_NEWS = ['到着時間を実際に近く補正（一般道×2・高速�
   el.onclick = close;
   setTimeout(close, 2200);
 }
+
+// ===== 新しい版のチェック：サーバーの index.html を（キャッシュを使わずに）読み、番号が新しければ知らせる =====
+async function checkUpdate() {
+  try {
+    const res = await fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'});
+    const m = (await res.text()).match(/const APP_VER = (\d+);/);
+    const v = m ? +m[1] : 0;
+    if (v > APP_VER && !navigating) {
+      const el = $('upd');
+      el.innerHTML = `<b>新しい版 v${v} があります</b><span>タップで更新</span>`;
+      el.classList.remove('hide');
+      el.onclick = () => location.replace(location.pathname + '?v=' + v + '&t=' + Date.now());
+    }
+  } catch (e) {}
+}
+setTimeout(checkUpdate, 3000);
+setInterval(checkUpdate, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
 
 // ===== 保存（お気に入り・履歴）：この端末のブラウザだけに保存 =====
 const store = {
