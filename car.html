@@ -130,7 +130,8 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 .bsign span.tw{background:rgba(255,255,255,.18);color:#fff;font-weight:800}
 .bthen{display:flex;align-items:center;gap:8px;padding:8px 16px;background:rgba(0,0,0,.22);font-size:15px;font-weight:700}
 .bthen svg{flex:none;width:22px;height:22px}
-.bthen .tt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bthen>span:first-child,.bthen>b{flex:none;white-space:nowrap}
+.bthen .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* 車線 */
 .blanes{display:flex;gap:4px;justify-content:center;padding:0 16px 12px}
@@ -375,8 +376,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 22;
-const APP_NEWS = ['音声ボタン →「案内の記録を見る」で、どの案内でどの音声を鳴らしたかを確認できるように（不具合の調査用）', 'SA・PA の検索先を増やし、取れたか・失敗した理由も記録に'];
+const APP_VER = 24;
+const APP_NEWS = ['「試す」の倍速に ×50 を追加'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -957,31 +958,37 @@ $('rtClose').onclick = () => {
 const OV = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 let ovErr = '';
 async function overpass(q) {
-  for (const url of OV) {
+  const acs = [];
+  const one = async url => {
+    const ac = new AbortController(); acs.push(ac);
+    const tm = setTimeout(() => ac.abort(), 20000);
     try {
-      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 25000);
       const res = await fetch(url, {method: 'POST', body: 'data=' + encodeURIComponent(q), signal: ac.signal,
         headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}});
-      clearTimeout(tm);
-      if (res.ok) return await res.json();
-      ovErr = url.split('/')[2] + ' HTTP ' + res.status;
-    } catch (e) { ovErr = url.split('/')[2] + ' ' + (e.name === 'AbortError' ? '時間切れ' : e.message); }
-  }
-  throw new Error('overpass');
+      if (!res.ok) throw new Error(url.split('/')[2] + ' HTTP ' + res.status);
+      const j = await res.json();
+      if (!j || !j.elements) throw new Error(url.split('/')[2] + ' 応答がおかしい');
+      return j;
+    } catch (e) { throw new Error(e.name === 'AbortError' ? url.split('/')[2] + ' 時間切れ' : e.message.includes(url.split('/')[2]) ? e.message : url.split('/')[2] + ' ' + e.message); }
+    finally { clearTimeout(tm); }
+  };
+  try { const j = await Promise.any(OV.map(one)); acs.forEach(a => a.abort()); return j; }
+  catch (e) { ovErr = (e.errors || [e]).map(x => x.message).join(' / '); throw new Error('overpass'); }
 }
 async function enrichHighway(rt) {
   // 高速の区間（曲がる地点の間で hw のもの）の点を間引いて、線の周りを検索
   const hwSeg = rt.mans.map((m, i) => [m.at, rt.mans[i + 1] ? rt.mans[i + 1].at : rt.dist, m.hw || m.toll]).filter(x => x[2]);
-  if (!hwSeg.length) return;
+  if (!hwSeg.length) { logLine('SA・PA検索：高速の区間なし'); return; }
   const pts = []; let last = -Infinity;
   for (let i = 0; i < rt.coords.length; i++) {
     const d = rt.cum[i];
     if (!hwSeg.some(([a, b]) => d >= a - 300 && d <= b + 1500)) continue;   // 出口の先の料金所も入るように
     if (d - last >= 300) { pts.push(rt.coords[i]); last = d; }
   }
-  if (pts.length < 2) return;
+  if (pts.length < 2) { logLine('SA・PA検索：区間が短い'); return; }
   const CH = 50, els = new Map();     // 約15km ずつ
   let ok = 0;
+  logLine(`SA・PA検索：開始（${Math.ceil((pts.length - 1) / CH)}区間）`);
   for (let k = 0; k < pts.length - 1; k += CH) {
     const line = pts.slice(k, k + CH + 1).map(p => p[1].toFixed(5) + ',' + p[0].toFixed(5)).join(',');
     const q = `[out:json][timeout:25];(node["highway"="motorway_junction"](around:40,${line});nwr["highway"~"^(services|rest_area)$"](around:300,${line});node["barrier"="toll_booth"](around:80,${line}););out center tags;`;
@@ -989,7 +996,7 @@ async function enrichHighway(rt) {
       try { const j = await overpass(q); j.elements.forEach(el => els.set(el.type + el.id, el)); ok++; break; }
       catch (e) { await new Promise(r => setTimeout(r, 1500)); }
     }
-    if (route !== rt && !routes.includes(rt)) return;
+    if (route !== rt && !routes.includes(rt)) { logLine('SA・PA検索：ルートが変わったので中止'); return; }
   }
   logLine(`SA・PA検索：${ok}/${Math.ceil((pts.length - 1) / CH)}区間 成功・${els.size}件` + (ok < Math.ceil((pts.length - 1) / CH) ? '（失敗：' + ovErr + '）' : ''));
   if (!ok) return;
@@ -1494,7 +1501,7 @@ function stopNav() {
   keepAwake(false);
   map.easeTo({pitch: 0, bearing: 0, duration: 600});
 }
-const SIM_SPEEDS = [1, 2, 4, 8, 10, 12, 16];
+const SIM_SPEEDS = [1, 2, 4, 8, 10, 12, 16, 50];
 $('spdPanel').innerHTML = SIM_SPEEDS.map(v => `<button data-x="${v}">×${v}</button>`).join('');
 function spdPanel(open) {
   $('spdPanel').classList.toggle('hide', !open);
