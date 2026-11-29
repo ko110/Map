@@ -327,8 +327,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 12;
-const APP_NEWS = ['新しい音声に対応：しばらく道なり／その先／目的地の左右／ジャンクション／料金所', '右折・左折専用レーン、進む車線の案内（車線データがある所だけ）', 'GPSが弱いとき・ルートに戻ったとき・1時間ごとの休憩のお知らせ'];
+const APP_VER = 13;
+const APP_NEWS = ['案内を終了したら検索欄を空にするように'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1302,6 +1302,7 @@ function endNav(e) {
   if (!navigating && !simTimer) return;
   clearInterval(simTimer); simTimer = null;       // まず試す走行を止める
   stopNav(); $('rtClose').onclick();
+  $('q').value = ''; $('clearQ').classList.add('hide'); showList(''); $('q').blur();   // 検索欄も空に
   toast('案内を終了しました', 1500);
 }
 $('endBtn').addEventListener('pointerup', endNav);
