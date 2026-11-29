@@ -137,8 +137,24 @@ body.mini #styleBtn{bottom:calc(var(--bot) + 178px)}
 .rl .tx{font-weight:600;line-height:1.35}
 .rl .tx em{display:block;font-style:normal;font-size:13px;color:var(--green);font-weight:700}
 .rl li.now{opacity:1}
-#guide{cursor:pointer;position:relative}
-.gmore{position:absolute;right:10px;top:8px;font-size:12px;font-weight:700;background:rgba(255,255,255,.22);border-radius:10px;padding:1px 8px}
+#guide{position:relative;padding:0!important;overflow:hidden}
+#gScroll{height:var(--gh,auto);overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#gScroll::-webkit-scrollbar{display:none}
+.gc{scroll-snap-align:start;scroll-snap-stop:always;padding:10px 14px;min-height:var(--gh,0);display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+.gc+.gc{border-top:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.08)}
+.gc .gi{flex:none;width:44px;height:44px}
+.gc .gd{font-size:28px;font-weight:800;line-height:1.05}
+.gc .gd small{font-size:13px;font-weight:700;opacity:.85;margin-left:8px}
+.gc .gt{font-size:18px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gc .gj{display:inline-block;background:rgba(255,255,255,.22);border-radius:6px;padding:0 8px;margin-right:8px;font-size:15px;font-weight:700;vertical-align:2px}
+.gc .gdest{margin-top:3px;font-size:15px;font-weight:600;opacity:.95;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gc .gdest.hwsign{display:inline-block;max-width:100%;background:#fff;color:var(--green);border-radius:6px;padding:1px 10px;font-weight:800;opacity:1}
+.gc .gb{margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,.3);display:flex;align-items:center;gap:8px;font-size:14px;opacity:.95;min-width:0}
+.gc .gb svg{flex:none;width:20px;height:20px}
+.gc .gb b,.gc .gb>span:first-child{flex:none;white-space:nowrap}
+.gc .gb .tt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gc .gb .ghint{margin-left:auto;flex:none;opacity:.8;font-size:12px}
+.gmore{position:absolute;z-index:2;right:8px;top:8px;font-size:12px;font-weight:700;color:#fff;background:rgba(255,255,255,.22);border-radius:10px;padding:3px 10px}
 #saPanel{position:fixed;z-index:1002;left:0;right:0;bottom:0;max-height:60vh;overflow:auto;background:var(--card);border-radius:22px 22px 0 0;box-shadow:var(--shadow);padding:8px 18px calc(var(--bot) + 16px)}
 .sph{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:18px}
 .sph .ghost{height:40px;padding:0 14px}
@@ -273,6 +289,8 @@ body.sheet #styleBtn,body.nav #styleBtn{display:none}
 #rotBtn.on{color:var(--ink);outline:2px solid var(--blue)}
 #shareBtn{margin-left:auto;width:44px;height:44px;border-radius:50%;background:var(--soft);color:var(--blue);display:grid;place-items:center}
 #navbar #endBtn{margin-left:0}
+#voiceBtn{width:44px;height:44px;border-radius:50%;background:var(--soft);color:var(--blue);display:grid;place-items:center}
+#voiceBtn.off{color:var(--sub)}
 </style>
 </head>
 <body>
@@ -367,16 +385,8 @@ body.sheet #styleBtn,body.nav #styleBtn{display:none}
 
 <div id="navTop" class="hide">
   <div id="guide">
-    <div class="g1">
-      <div id="gIcon"></div>
-      <div style="min-width:0;flex:1">
-        <div id="gDist"></div>
-        <div><span id="gJct" class="hide"></span><span id="gText"></span></div>
-        <div id="gDest" class="hide"></div>
-      </div>
-    </div>
-    <div id="gThen" class="hide"></div>
-    <span class="gmore">一覧 ›</span>
+    <div id="gScroll"></div>
+    <button class="gmore" id="gMore">一覧</button>
   </div>
   <div id="junc" class="hide">
     <div class="dia"><div id="jDia"></div><div id="jSign" class="sign"></div></div>
@@ -391,6 +401,7 @@ body.sheet #styleBtn,body.nav #styleBtn{display:none}
     <button id="shareBtn" aria-label="到着予定を共有">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
     </button>
+    <button id="voiceBtn" aria-label="案内の音"></button>
     <button id="endBtn">終了</button>
   </div>
   <div class="nrow2" id="nExtra">
@@ -1328,7 +1339,44 @@ function showJunc(s, idx, toNext, limit) {
 function hideJunc() { juncShown = null; $('junc').classList.add('hide'); }
 
 // ===== 音声・画面点灯 =====
+// 音声：Safari の読み上げは他のアプリの音楽を止めてしまうため、「通知音のみ」も選べるようにする
+const VOICE = {
+  voice: {label: '音声案内', ic: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>'},
+  chime: {label: '通知音のみ（音楽と一緒に鳴らす）', ic: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm-2 15a2 2 0 0 0 4 0z"/></svg>'},
+  off: {label: '音なし', ic: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>'},
+};
+let voiceMode = store.get('voice', 'voice'), actx = null;
+if (!VOICE[voiceMode]) voiceMode = 'voice';
+function renderVoiceBtn() { $('voiceBtn').innerHTML = VOICE[voiceMode].ic; $('voiceBtn').classList.toggle('off', voiceMode === 'off'); }
+renderVoiceBtn();
+function prepAudio() {   // タップの直後に呼ぶ（iPhone は音を鳴らす準備にタップが必要）
+  try { if (navigator.audioSession) navigator.audioSession.type = voiceMode === 'chime' ? 'ambient' : 'auto'; } catch (e) {}
+  if (voiceMode !== 'chime') return;
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {}
+}
+function chime() {
+  if (!actx) return;
+  try {
+    const t = actx.currentTime;
+    [[880, 0], [1320, .18]].forEach(([hz, d]) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.frequency.value = hz; o.type = 'sine';
+      g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.35, t + d + .02); g.gain.exponentialRampToValueAtTime(.001, t + d + .25);
+      o.connect(g).connect(actx.destination); o.start(t + d); o.stop(t + d + .3);
+    });
+  } catch (e) {}
+}
+$('voiceBtn').onclick = () => {
+  const order = ['voice', 'chime', 'off'];
+  voiceMode = order[(order.indexOf(voiceMode) + 1) % 3];
+  store.set('voice', voiceMode); renderVoiceBtn(); prepAudio();
+  try { speechSynthesis.cancel(); } catch (e) {}
+  toast(VOICE[voiceMode].label, 2500);
+  if (voiceMode === 'chime') chime();
+};
 function speak(t) {
+  if (voiceMode === 'off') return;
+  if (voiceMode === 'chime') { chime(); return; }
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'ja-JP'; u.rate = 1.05; speechSynthesis.speak(u); } catch (e) {}
 }
 const speaking = () => { try { return speechSynthesis.speaking; } catch (e) { return false; } };
@@ -1351,7 +1399,7 @@ function startNav(sim) {
   $('search').classList.add('hide'); $('navTop').classList.remove('hide'); $('navbar').classList.remove('hide');
   $('speedBox').classList.remove('hide');
   if (canRotate) { $('rotBtn').classList.remove('hide'); $('rotBtn').classList.toggle('on', headingUp); }
-  keepAwake(true);
+  keepAwake(true); prepAudio();
   speak(route.steps[0] ? stepText(route.steps[0]) + '。案内を開始します' : '案内を開始します'); // iOSはタップ直後に一度話させる必要がある
   if (sim) {
     simDist = 0;
@@ -1444,11 +1492,50 @@ function renderRL() {
   }).join('');
 }
 function closeRL() { rlOpen = false; $('rlPanel').classList.add('hide'); }
-$('guide').onclick = () => {
+$('gMore').onclick = () => {
   if (rlOpen) { closeRL(); return; }
   rlOpen = true; renderRL(); $('rlPanel').classList.remove('hide'); $('rlPanel').scrollTop = 0;
 };
 $('rlClose').onclick = closeRL;
+
+// ===== 緑の帯：次の案内 → 上にスクロールすると、その先の案内を順に（距離・時間つき）=====
+let gTouchT = 0, gKey = '';
+$('gScroll').addEventListener('scroll', () => { gTouchT = Date.now(); }, {passive: true});
+function bannerCard(st, i, along, f, t0) {
+  const dist = Math.max(0, st.at - along) * f, sec = timeAt(st.at) - t0;
+  const spot = spotOf(st);
+  const title = st.kind === 'arrive' ? '目的地' : st.kind === 'via' ? `経由地${st.viaNo}` : st.action;
+  const tail = st.dest ? st.dest + ' 方面' : st.kind === 'via' ? ((vias[st.viaNo - 1 - route.viaDone] || {}).name || '')
+    : st.kind === 'arrive' ? (dest ? dest.name : '') : st.road || '';
+  let foot;
+  if (i === 0) {
+    const then = route.steps.slice(route.steps.indexOf(st) + 1).find(x => x.kind !== 'straight');
+    foot = then ? `<span>その先</span><b>${fmtDist((then.at - st.at) * f)}</b>${ICON[then.icon]}<span class="tt">${esc(spotOf(then) ? spotOf(then) + '　' : '')}${esc(stepText(then))}</span><span class="ghint">↑</span>`
+      : `<span>あと${fmtTime(sec)}・${fmtClock(sec)}着</span>`;
+  } else foot = `<span>あと${fmtTime(sec)}・${fmtClock(sec)}着</span><span class="ghint">${i + 1}つ目</span>`;
+  return `<div class="gc"><div class="g1"><div class="gi">${ICON[st.icon]}</div><div style="min-width:0;flex:1">
+    <div class="gd">${fmtDist(dist)}</div>
+    <div class="gt">${spot ? `<span class="gj">${esc(spot)}</span>` : ''}${esc(title)}</div>
+    ${tail ? `<div class="gdest ${st.dest ? 'hwsign' : ''}">${esc(tail)}</div>` : ''}</div></div>
+    <div class="gb">${foot}</div></div>`;
+}
+function renderBanner(idx, along, f) {
+  const sc = $('gScroll'), t0 = timeAt(along);
+  const list = route.steps.slice(idx).filter((st, i) => i === 0 || st.kind !== 'straight').slice(0, 40);
+  const top = sc.scrollTop;
+  sc.innerHTML = list.map((st, i) => bannerCard(st, i, along, f, t0)).join('');
+  // 帯の高さは1枚目に合わせて固定（大きさは変えない）
+  const key = idx + ':' + list.length;
+  if (key !== gKey) {
+    gKey = key;
+    document.documentElement.style.removeProperty('--gh');
+    const first = sc.firstElementChild;
+    if (first) document.documentElement.style.setProperty('--gh', first.offsetHeight + 'px');
+  }
+  // しばらく触っていなければ、次の案内（1枚目）に戻す
+  if (top > 0 && Date.now() - gTouchT > 8000) sc.scrollTo({top: 0, behavior: 'smooth'});
+  else sc.scrollTop = top;
+}
 
 const curStep = along => { let c = null; for (const s of route.steps) { if (s.at <= along + 5) c = s; else break; } return c; };
 
@@ -1517,9 +1604,8 @@ function onMove() {
   $('nExtra').classList.toggle('hide', !(cur && cur.road) && !nsa);
 
   if (rest < 20) {
-    $('gIcon').innerHTML = ICON.arrive; $('gDist').textContent = '到着';
-    $('gJct').classList.add('hide'); $('gText').textContent = dest ? dest.name : ''; $('gDest').classList.add('hide');
-    $('gThen').classList.add('hide'); hideJunc();
+    $('gScroll').innerHTML = `<div class="gc"><div class="g1"><div class="gi">${ICON.arrive}</div><div style="min-width:0;flex:1"><div class="gd">到着</div><div class="gt">${esc(dest ? dest.name : '')}</div></div></div></div>`;
+    hideJunc();
     if (!spoken.arrive) { spoken.arrive = 1; speak('目的地に到着しました。案内を終了します'); }
     clearInterval(simTimer); simTimer = null;
     return;
@@ -1529,22 +1615,7 @@ function onMove() {
   if (idx < 0) idx = route.steps.length - 1;
   const next = route.steps[idx];
   const toNext = Math.max(0, next.at - s.along) * f;
-  $('gIcon').innerHTML = ICON[next.icon];
-  $('gDist').textContent = fmtDist(toNext);
-  $('gJct').textContent = spotOf(next);
-  $('gJct').classList.toggle('hide', !spotOf(next));
-  $('gText').textContent = next.kind === 'arrive' ? '目的地' : next.kind === 'via' ? `経由地${next.viaNo}` : next.action;
-  const tail = next.dest ? next.dest + ' 方面' : next.kind === 'via' ? ((vias[0] && vias[0].name) || '')
-    : next.road && next.kind !== 'arrive' ? next.road : '';
-  $('gDest').textContent = tail;
-  $('gDest').classList.toggle('hide', !tail);
-  $('gDest').classList.toggle('hwsign', !!next.dest);
-
-  const then = route.steps.slice(idx + 1).find(st => st.kind !== 'straight');
-  if (then) {
-    $('gThen').innerHTML = `<span>その先</span><b>${fmtDist((then.at - next.at) * f)}</b>${ICON[then.icon]}<span class="tt">${esc(spotOf(then) ? spotOf(then) + '　' : '')}${esc(stepText(then))}</span>`;
-    $('gThen').classList.remove('hide');
-  } else $('gThen').classList.add('hide');
+  renderBanner(idx, s.along, f);
 
   const big = ['fork', 'offramp', 'onramp', 'merge'].includes(next.kind) || (onHw && !['arrive', 'via'].includes(next.kind));
   const limit = big ? (onHw ? 1000 : 300) : 150;
