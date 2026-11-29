@@ -166,6 +166,9 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 .nbtn{flex:none;width:48px;height:48px;border-radius:50%;background:var(--card2);display:grid;place-items:center}
 #endBtn{flex:none;height:52px;padding:0 22px;border-radius:26px;background:var(--hot);color:#fff;font-weight:800;touch-action:manipulation;position:relative;z-index:1}
 #speedBtn{font-weight:900;font-size:16px;color:var(--acc)}
+#spdPanel{position:fixed;z-index:30;right:12px;bottom:calc(var(--navbar,96px) + 12px);width:260px;background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:10px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#spdPanel button{height:46px;border-radius:12px;background:var(--card2);color:var(--ink);font-weight:900;font-size:16px}
+#spdPanel button.on{background:var(--blue);color:#fff}
 #volPanel{position:fixed;z-index:30;right:12px;bottom:calc(var(--navbar,96px) + 12px);width:260px;background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:12px;color:var(--ink)}
 #volPanel .vrow{display:flex;gap:6px;margin-bottom:10px}
 #volPanel .vrow button{flex:1;height:44px;border-radius:12px;background:var(--card2);color:var(--ink);font-weight:800;font-size:15px}
@@ -211,6 +214,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   #locBtn,body.nav #locBtn,body.sheeton #locBtn{bottom:12px}
   #zoomBox,body.nav #zoomBox,body.sheeton #zoomBox{bottom:140px}
   #recenter{left:auto;right:80px;transform:none;bottom:12px}
+  #spdPanel{bottom:12px;right:calc(env(safe-area-inset-right) + 80px)}
   #volPanel{bottom:12px;right:calc(env(safe-area-inset-right) + 80px)}
   #spBox{left:calc(env(safe-area-inset-left) + min(340px,40vw) + 20px);bottom:12px}
 }
@@ -292,6 +296,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <button id="endBtn">終了</button>
 </div>
 
+<div id="spdPanel" class="hide"></div>
 <div id="volPanel" class="hide">
   <div class="vrow"><button data-mode="voice">音声</button><button data-mode="chime">チャイム</button><button data-mode="off">オフ</button></div>
   <div id="volRow">
@@ -327,8 +332,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 13;
-const APP_NEWS = ['案内を終了したら検索欄を空にするように'];
+const APP_VER = 14;
+const APP_NEWS = ['一般道で曲がる交差点に近づくと地図を拡大＋交差点の図を表示（曲がり終えたら元に戻る）', '「試す」の倍速をボタンから選べるように（×1〜×16）'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1235,7 +1240,7 @@ function volTest() {   // 変えたら少し待って試し鳴らし
   clearTimeout(testT);
   testT = setTimeout(() => { if (sound !== 'off') announce(null, ['start'], false, sound === 'voice' ? '音声案内です' : null); }, 250);
 }
-$('voiceBtn').onclick = () => { prepAudio(); volPanel($('volPanel').classList.contains('hide')); };
+$('voiceBtn').onclick = () => { spdPanel(false); prepAudio(); volPanel($('volPanel').classList.contains('hide')); };
 document.querySelectorAll('#volPanel [data-mode]').forEach(b => b.onclick = () => {
   sound = b.dataset.mode; store.set('sound', sound); renderVoice(); prepAudio(); renderVolPanel(); volKeep(); volTest();
 });
@@ -1286,15 +1291,27 @@ function stopNav() {
   navigating = false;
   clearInterval(simTimer); simTimer = null; dr = null; $('drBadge').classList.add('hide');
   document.body.classList.remove('nav');
-  $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide'); hideJunc(); setList(false); $('recenter').classList.add('hide'); $('speedBtn').classList.add('hide'); $('spBox').classList.add('hide'); volPanel(false);
+  $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide'); hideJunc(); setList(false); $('recenter').classList.add('hide'); $('speedBtn').classList.add('hide'); $('spBox').classList.add('hide'); volPanel(false); spdPanel(false); turnZoom = 0;
   keepAwake(false);
   map.easeTo({pitch: 0, bearing: 0, duration: 600});
 }
-$('speedBtn').onclick = () => {
-  simMul = {1: 2, 2: 4, 4: 8, 8: 1}[simMul];
-  $('speedBtn').textContent = '×' + simMul;
+const SIM_SPEEDS = [1, 2, 4, 8, 10, 12, 16];
+$('spdPanel').innerHTML = SIM_SPEEDS.map(v => `<button data-x="${v}">×${v}</button>`).join('');
+function spdPanel(open) {
+  $('spdPanel').classList.toggle('hide', !open);
+  if (open) {
+    document.documentElement.style.setProperty('--navbar', $('navbar').offsetHeight + 'px');
+    document.querySelectorAll('#spdPanel button').forEach(b => b.classList.toggle('on', +b.dataset.x === simMul));
+  }
+}
+$('speedBtn').onclick = () => { volPanel(false); spdPanel($('spdPanel').classList.contains('hide')); };
+document.querySelectorAll('#spdPanel button').forEach(b => b.onclick = () => {
+  simMul = +b.dataset.x; $('speedBtn').textContent = '×' + simMul; spdPanel(false);
   toast('試す：' + simMul + '倍速', 1000);
-};
+});
+document.addEventListener('pointerdown', e => {
+  if (!$('spdPanel').classList.contains('hide') && !e.target.closest('#spdPanel,#speedBtn')) spdPanel(false);
+});
 $('goBtn').onclick = () => startNav(false);
 $('simBtn').onclick = () => startNav(true);
 function endNav(e) {
@@ -1328,10 +1345,11 @@ $('zIn').onclick = () => { if (navigating && follow) { zoomAdj = Math.min(zoomAd
 $('zOut').onclick = () => { if (navigating && follow) { zoomAdj = Math.max(zoomAdj - 1, -5); camera(true); } else map.zoomOut(); };
 
 // カメラ：進行方向を上に、45〜50度傾けて先を見通す。現在地は画面の下寄り
+let turnZoom = 0;   // 曲がる交差点に近づいたときの拡大ぶん
 function camera(fast) {
   if (!me || !follow) return;
   const kmh = speed * 3.6;
-  const zoom = Math.max(10, Math.min(19, (kmh > 80 ? 15.2 : kmh > 45 ? 15.8 : 16.6) + zoomAdj));
+  const zoom = Math.max(10, Math.min(19.5, (kmh > 80 ? 15.2 : kmh > 45 ? 15.8 : 16.6) + zoomAdj + turnZoom));
   const br = $('navTop').getBoundingClientRect(), H = window.innerHeight;
   const land = matchMedia('(orientation: landscape) and (max-height: 600px)').matches;
   // 縦向き：バナーの下の、下寄りに現在地／横向き：左のパネルの右側の、下寄りに現在地
@@ -1345,7 +1363,10 @@ function onMove() {
   if (!route) return;
   const s = snap(me);
   curAlong = s.along;
-  camera(false);
+  // 一般道で曲がる交差点の 300m 手前から拡大、曲がり終えたら（次の案内が遠くなったら）元に戻す
+  { const nm = nextMan(s.along);
+    const z = nm && !nm.hw && isTurn(nm) && nm.at - s.along <= 300 ? 1.3 : 0;
+    camera(z !== turnZoom ? (turnZoom = z, true) : false); }
   // 進む先のルートだけを濃く
   const ahead = [pointAt(s.along), ...route.coords.slice(s.seg + 1)];
   if (map.getSource('ahead')) map.getSource('ahead').setData(lineGeo(ahead));
@@ -1400,7 +1421,7 @@ function onMove() {
   // 分岐の図：高速の分岐・出入口は 1km 手前から（模式図）、一般道の分かりにくい交差点は 250m 手前から（実際の形）
   const curHw = cur && cur.hw;
   if (m.junc && (m.hw || curHw) && d <= 1000) showJunc(m, d, 1000, false);
-  else if (!m.hw && tricky(m, then ? then.at - m.at : Infinity) && d <= 250) showJunc(m, d, 250, true);
+  else if (!m.hw && (isTurn(m) || tricky(m, then ? then.at - m.at : Infinity)) && d <= 250) showJunc(m, d, 250, true);
   else hideJunc();
 
   // 音声：高速 2km・1km・500m・200m／一般道 500m・200m・50m
@@ -1461,6 +1482,7 @@ function renderList(along) {
 
 // ===== 分岐の図 =====
 // 分かりにくい交差点か（一般道）
+const isTurn = m => ['right', 'left', 'sright', 'sleft', 'uturn', 'round'].includes(m.icon) && !m.junc;
 function tricky(m, gap) {
   if (m.junc || m.icon === 'round') return true;
   const it = m.inter, n = it ? it.others.length + 2 : 0;
