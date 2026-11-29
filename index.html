@@ -10,6 +10,7 @@
 <meta name="theme-color" content="#ffffff">
 <title>ナビマップ</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 :root{
   --bg:#fff;--card:#fff;--ink:#1f1f1f;--sub:#6b6f76;--line:#ececec;--soft:#f2f4f7;
@@ -381,6 +382,8 @@ body.sheet #styleBtn,body.nav #styleBtn{display:none}
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -426,29 +429,48 @@ const map = L.map('map', {zoomControl: false, rotate: true, rotateControl: false
   .setView([35.681, 139.767], 15);
 const canRotate = typeof map.setBearing === 'function';
 // ===== 地図のデザイン（切り替え可能） =====
+// モダン・シンプル：OpenFreeMap（無料・APIキー不要のベクター地図）／国土地理院：画像の地図
 const OSM = '&copy; OpenStreetMap contributors';
-const CARTO = (v) => ['https://{s}.basemaps.cartocdn.com/rastertiles/' + v + '/{z}/{x}/{y}{r}.png',
-  {subdomains: 'abcd', maxZoom: 20, attribution: OSM + ' &copy; CARTO'}];
+const OFM = '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> &copy; OpenMapTiles ' + OSM;
 const STYLES = {
-  modern: {name: 'モダン', light: CARTO('voyager'), dark: CARTO('dark_all')},
-  simple: {name: 'シンプル', light: CARTO('light_all'), dark: CARTO('dark_all')},
-  gsi: {name: '国土地理院', light: ['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',
+  modern: {name: 'モダン', gl: 'liberty', glDark: 'dark'},
+  simple: {name: 'シンプル', gl: 'positron', glDark: 'dark'},
+  gsi: {name: '国土地理院', raster: ['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',
     {maxNativeZoom: 18, maxZoom: 19, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a> | ' + OSM}], invertDark: true},
 };
 let styleId = store.get('style', 'modern'), baseLayer = null;
 if (!STYLES[styleId]) styleId = 'modern';
+const glOK = typeof L.maplibreGL === 'function' && !!window.maplibregl;
 const darkQ = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : {matches: false};
+// 地名を日本語で表示（name:ja → name の順）。道路番号などの表示はそのまま
+function jaLabels(gm) {
+  try {
+    for (const ly of gm.getStyle().layers) {
+      if (ly.type !== 'symbol') continue;
+      const tf = gm.getLayoutProperty(ly.id, 'text-field');
+      if (tf && /name/.test(JSON.stringify(tf))) gm.setLayoutProperty(ly.id, 'text-field', ['coalesce', ['get', 'name:ja'], ['get', 'name']]);
+    }
+  } catch (e) {}
+}
 function applyStyle() {
-  const st = STYLES[styleId], dark = darkQ.matches;
-  const [url, opt] = dark && st.dark ? st.dark : st.light;
+  let id = styleId;
+  if (STYLES[id].gl && !glOK) id = 'gsi'; // ベクター地図の部品が読み込めなかったときの予備
+  const st = STYLES[id], dark = darkQ.matches;
   if (baseLayer) baseLayer.remove();
-  baseLayer = L.tileLayer(url, opt).addTo(map);
+  if (st.gl) {
+    baseLayer = L.maplibreGL({style: 'https://tiles.openfreemap.org/styles/' + (dark ? st.glDark : st.gl), attribution: OFM}).addTo(map);
+    const gm = baseLayer.getMaplibreMap && baseLayer.getMaplibreMap();
+    if (gm) { gm.on('styledata', () => jaLabels(gm)); }
+  } else {
+    baseLayer = L.tileLayer(st.raster[0], st.raster[1]).addTo(map);
+  }
   document.body.classList.toggle('invert-tiles', dark && !!st.invertDark);
-  document.querySelectorAll('#styleMenu [data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === styleId));
+  document.querySelectorAll('#styleMenu [data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === id));
 }
 $('styleMenu').innerHTML = Object.entries(STYLES).map(([k, v]) => `<button data-s="${k}">${esc(v.name)}</button>`).join('');
 $('styleMenu').onclick = e => {
   const b = e.target.closest('[data-s]'); if (!b) return;
+  if (STYLES[b.dataset.s].gl && !glOK) { toast('この地図は読み込めませんでした。国土地理院の地図を表示しています'); }
   styleId = b.dataset.s; store.set('style', styleId); applyStyle();
   $('styleMenu').classList.add('hide');
 };
