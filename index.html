@@ -138,9 +138,19 @@ body.mini #styleBtn{bottom:calc(var(--bot) + 178px)}
 .rl .tx em{display:block;font-style:normal;font-size:13px;color:var(--green);font-weight:700}
 .rl li.now{opacity:1}
 #guide{position:relative;padding:0!important;overflow:hidden}
-#gScroll{cursor:pointer}
+#gScroll{cursor:pointer;height:var(--gh)}
+:root{--gh:min(300px,36vh)}
+body.junc{--gh:142px}
+body.junc #gScroll{height:auto}
+body.junc .gc{height:auto;padding:10px 14px}
+body.junc .gc .g1{gap:14px}
+body.junc .gc .gi{width:44px;height:44px}
+body.junc .gc .gd{font-size:28px}
+body.junc .gc .gt{margin-top:0;font-size:18px;-webkit-line-clamp:1}
+body.junc .gc .gj{font-size:15px}
+body.junc .gc .gdest{margin-top:3px;font-size:15px}
 #gList{list-style:none;margin:0;padding:4px 0;height:var(--gh,auto);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;cursor:pointer}
-#gList li{display:flex;align-items:center;gap:10px;padding:6px 14px;border-top:1px solid rgba(255,255,255,.18)}
+#gList li{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid rgba(255,255,255,.18)}
 #gList li:first-child{border-top:0}
 #gList li.first{background:rgba(255,255,255,.12)}
 #gList .ic{flex:none;width:28px;height:28px}
@@ -152,14 +162,15 @@ body.mini #styleBtn{bottom:calc(var(--bot) + 178px)}
 #gList .sab.PA{color:#1f6fd1}
 #guide.listing .gmore{display:none}
 #gScroll::-webkit-scrollbar{display:none}
-.gc{padding:10px 14px;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+.gc{height:100%;padding:12px 16px;justify-content:space-between!important;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
 .gc+.gc{border-top:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.08)}
-.gc .gi{flex:none;width:44px;height:44px}
-.gc .gd{font-size:28px;font-weight:800;line-height:1.05}
+.gc .g1{gap:16px;flex:1;align-items:center}
+.gc .gi{flex:none;width:clamp(48px,9vh,72px);height:clamp(48px,9vh,72px)}
+.gc .gd{font-size:clamp(30px,5.5vh,44px);font-weight:800;line-height:1.05}
 .gc .gd small{font-size:13px;font-weight:700;opacity:.85;margin-left:8px}
-.gc .gt{font-size:18px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gc .gj{display:inline-block;background:rgba(255,255,255,.22);border-radius:6px;padding:0 8px;margin-right:8px;font-size:15px;font-weight:700;vertical-align:2px}
-.gc .gdest{margin-top:3px;font-size:15px;font-weight:600;opacity:.95;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gc .gt{margin-top:4px;font-size:clamp(18px,3vh,23px);white-space:normal!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gc .gj{display:inline-block;background:rgba(255,255,255,.22);border-radius:6px;padding:0 8px;margin-right:8px;font-size:clamp(14px,2.4vh,17px);font-weight:700;vertical-align:2px}
+.gc .gdest{margin-top:6px;font-size:clamp(15px,2.4vh,18px);font-weight:600;opacity:.95;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gc .gdest.hwsign{display:inline-block;max-width:100%;background:#fff;color:var(--green);border-radius:6px;padding:1px 10px;font-weight:800;opacity:1}
 .gc .gb{margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,.3);display:flex;align-items:center;gap:8px;font-size:14px;opacity:.95;min-width:0}
 .gc .gb svg{flex:none;width:20px;height:20px}
@@ -208,6 +219,7 @@ body.mini #styleBtn{bottom:calc(var(--bot) + 178px)}
 #nTime{font-size:22px;font-weight:800;color:var(--green);line-height:1.15}
 #nSub{color:var(--sub);font-size:14px}
 #endBtn{margin-left:auto;height:44px;padding:0 20px;border-radius:24px;background:var(--red);color:#fff;font-weight:700}
+
 
 /* 現在地マーカー */
 .me{position:relative;width:24px;height:24px}
@@ -303,6 +315,27 @@ body.sheet #styleBtn,body.nav #styleBtn{display:none}
 #navbar #endBtn{margin-left:0}
 #voiceBtn{width:44px;height:44px;border-radius:50%;background:var(--soft);color:var(--blue);display:grid;place-items:center}
 #voiceBtn.off{color:var(--sub)}
+/* 横向き */
+@media (orientation: landscape) and (max-height: 600px) {
+  :root{--side:min(400px,44vw);--sl:calc(env(safe-area-inset-left) + 10px);--sr:calc(env(safe-area-inset-right) + 10px)}
+  #search{left:var(--sl);right:auto;width:var(--side);top:10px}
+  #sheet,#poiSheet,#sheetMini,#saPanel,#rlPanel{left:var(--sl);right:auto;width:var(--side);bottom:10px;border-radius:18px;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);overflow:auto;padding-bottom:12px}
+  #saveMenu{justify-content:flex-start}
+  #saveMenu .menu{width:var(--side);margin-left:var(--sl);border-radius:18px;margin-bottom:10px}
+  #navTop{left:var(--sl);right:auto;width:var(--side);top:10px}
+  #junc{position:fixed;right:var(--sr);top:10px;width:min(320px,34vw)}
+  body.junc{--gh:inherit}
+  body.junc #gScroll{height:var(--gh)}
+  body.junc .gc{height:100%}
+  #navbar{left:var(--sl);right:auto;width:var(--side);bottom:10px;border-radius:18px;padding:8px 12px 8px}
+  .nrow2{margin-top:6px}
+  #recenter,body.sheet #recenter,body.mini #recenter,body.nav #recenter{right:var(--sr);bottom:10px}
+  #styleBtn,body.mini #styleBtn{right:var(--sr);bottom:70px}
+  #rotBtn{right:var(--sr);bottom:70px}
+  #speedBox{left:auto;right:calc(var(--sr) + 60px);bottom:10px}
+  #styleMenu{right:calc(var(--sr) + 58px);bottom:66px}
+  #toast{left:calc(var(--sl) + var(--side) / 2);top:auto;bottom:16px;max-width:var(--side)}
+}
 </style>
 </head>
 <body>
@@ -1335,7 +1368,7 @@ function juncSVG(s) {
 let juncShown = null;
 function showJunc(s, idx, toNext, limit) {
   if (juncShown !== idx) {
-    juncShown = idx;
+    juncShown = idx; document.body.classList.add('junc');
     $('jDia').innerHTML = juncSVG(s);
     const sign = $('jSign');
     const txt = s.dest || (s.hw || s.kind !== 'turn' ? s.road : '');
@@ -1349,7 +1382,7 @@ function showJunc(s, idx, toNext, limit) {
   $('jDist').textContent = fmtDist(toNext);
   $('jBar').style.width = Math.max(0, Math.min(100, toNext / limit * 100)) + '%';
 }
-function hideJunc() { juncShown = null; $('junc').classList.add('hide'); }
+function hideJunc() { juncShown = null; $('junc').classList.add('hide'); document.body.classList.remove('junc'); }
 
 // ===== 音声・画面点灯 =====
 // 音声：Safari の読み上げは他のアプリの音楽を止めてしまうため、「通知音のみ」も選べるようにする
@@ -1470,17 +1503,28 @@ function navZoom() {
   const kmh = gpsSpeed * 3.6;
   return kmh > 70 ? 15 : kmh > 35 ? 16 : 17;
 }
+const landQ = window.matchMedia ? matchMedia('(orientation: landscape) and (max-height: 600px)') : null;
+const isLandscape = () => !!(landQ && landQ.matches);
+window.addEventListener('resize', () => { if (navigating && follow) setTimeout(() => followView(false), 200); });
 function followView(animate = true) {
   if (!me) return;
   const z = navZoom();
   if (map.getZoom() !== z) map.setZoom(z, {animate: false});
   const sz = map.getSize();
-  const top = $('navTop').getBoundingClientRect().bottom, bot = $('navbar').getBoundingClientRect().top;
-  document.documentElement.style.setProperty('--navbar', Math.round(window.innerHeight - bot) + 'px');
-  const want = top + (bot - top) * 0.72;                 // 現在地を置きたい画面上の高さ
-  const dy = Math.max(0, want - sz.y / 2);
+  const tr = $('navTop').getBoundingClientRect(), br = $('navbar').getBoundingClientRect();
+  const land = isLandscape();
+  if (land) {
+    // 横向き：帯の高さ ＝ 画面の高さ − 下のバー − 余白
+    document.documentElement.style.setProperty('--gh', Math.max(120, Math.round(window.innerHeight - br.height - 40)) + 'px');
+  } else {
+    document.documentElement.style.removeProperty('--gh');
+    document.documentElement.style.setProperty('--navbar', Math.round(window.innerHeight - br.top) + 'px');
+  }
+  // 地図が見えている範囲（縦向き：上の帯と下のバーの間／横向き：左のパネルの右側）
+  const x0 = land ? tr.right : 0, x1 = sz.x, y0 = land ? 0 : tr.bottom, y1 = land ? sz.y : br.top;
+  const P = L.point((x0 + x1) / 2, y0 + (y1 - y0) * 0.72);   // 現在地を置きたい画面上の位置
   const C = L.point(sz.x / 2, sz.y / 2);
-  const a = map.containerPointToLatLng(C), b = map.containerPointToLatLng(L.point(C.x, C.y - dy));
+  const a = map.containerPointToLatLng(C), b = map.containerPointToLatLng(L.point(C.x * 2 - P.x, C.y * 2 - P.y));
   map.setView([me[0] + (b.lat - a.lat), me[1] + (b.lng - a.lng)], z, {animate});
 }
 
@@ -1517,12 +1561,9 @@ function bannerCard(st, i, along, f, t0) {
   const title = st.kind === 'arrive' ? '目的地' : st.kind === 'via' ? `経由地${st.viaNo}` : st.action;
   const tail = st.dest ? st.dest + ' 方面' : st.kind === 'via' ? ((vias[st.viaNo - 1 - route.viaDone] || {}).name || '')
     : st.kind === 'arrive' ? (dest ? dest.name : '') : st.road || '';
-  let foot;
-  if (i === 0) {
-    const then = route.steps.slice(route.steps.indexOf(st) + 1).find(x => x.kind !== 'straight');
-    foot = then ? `<span>その先</span><b>${fmtDist((then.at - st.at) * f)}</b>${ICON[then.icon]}<span class="tt">${esc(spotOf(then) ? spotOf(then) + '　' : '')}${esc(stepText(then))}</span>`
-      : `<span>あと${fmtTime(sec)}・${fmtClock(sec)}着</span>`;
-  } else foot = `<span>あと${fmtTime(sec)}・${fmtClock(sec)}着</span><span class="ghint">${i + 1}つ目</span>`;
+  const then = route.steps.slice(route.steps.indexOf(st) + 1).find(x => x.kind !== 'straight');
+  const foot = then ? `<span>その先</span><b>${fmtDist((then.at - st.at) * f)}</b>${ICON[then.icon]}<span class="tt">${esc(spotOf(then) ? spotOf(then) + '　' : '')}${esc(stepText(then))}</span>`
+    : `<span>あと${fmtTime(sec)}・${fmtClock(sec)}着</span>`;
   return `<div class="gc"><div class="g1"><div class="gi">${ICON[st.icon]}</div><div style="min-width:0;flex:1">
     <div class="gd">${fmtDist(dist)}</div>
     <div class="gt">${spot ? `<span class="gj">${esc(spot)}</span>` : ''}${esc(title)}</div>
@@ -1533,11 +1574,7 @@ let gListOn = false;
 function renderBanner(idx, along, f) {
   const sc = $('gScroll'), t0 = timeAt(along);
   sc.innerHTML = bannerCard(route.steps[idx], 0, along, f, t0);
-  // 一覧に切り替えても帯の大きさが変わらないよう、通常表示の高さを覚えておく
-  if (!gListOn) {
-    const h = sc.offsetHeight;
-    if (h) document.documentElement.style.setProperty('--gh', h + 'px');
-  } else renderGList(along, f, t0);
+  if (gListOn) renderGList(along, f, t0);
 }
 // 帯の中の一覧：目的地までの曲がり角・SA/PA を全部（距離・あと何分・何時着）
 function renderGList(along, f, t0) {
@@ -1648,9 +1685,10 @@ function onMove() {
   const toNext = Math.max(0, next.at - s.along) * f;
   renderBanner(idx, s.along, f);
 
-  const big = ['fork', 'offramp', 'onramp', 'merge'].includes(next.kind) || (onHw && !['arrive', 'via'].includes(next.kind));
-  const limit = big ? (onHw ? 1000 : 300) : 150;
-  if (mode === 'car' && !['arrive', 'via'].includes(next.kind) && toNext <= limit && (big || next.kind === 'turn' || next.kind === 'round')) showJunc(next, idx, toNext, limit);
+  // 分岐の図：高速道路の分岐・出口・入口の手前（1km）だけ。一般道では出さない
+  const hwJunc = mode === 'car' && ['fork', 'offramp', 'onramp', 'merge'].includes(next.kind) && (next.hw || onHw);
+  const limit = 1000;
+  if (hwJunc && toNext <= limit) showJunc(next, idx, toNext, limit);
   else if (juncShown !== null) hideJunc();
 
   const ths = mode !== 'car' ? [200, 40] : onHw ? [2000, 1000, 400] : [500, 200, 40];
