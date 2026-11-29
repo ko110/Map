@@ -53,6 +53,18 @@ svg{display:block}
 /* ===== 下から出るパネル ===== */
 .sheet{position:fixed;z-index:20;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;box-shadow:var(--shadow);padding:14px 18px calc(var(--bot) + 16px)}
 .sheet h2{margin:0;font-size:21px;line-height:1.25}
+.grab{display:flex;flex-direction:column;align-items:center;gap:3px;margin:-8px -18px 6px;padding:2px 0 4px;cursor:grab;touch-action:none}
+.grab i{width:40px;height:5px;border-radius:3px;background:var(--line)}
+.grab span{font-size:11px;color:var(--sub)}
+#routeSheet.exp{top:calc(var(--top) + 8px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;z-index:25}
+#rtSteps{list-style:none;margin:10px 0 0;padding:0;border-top:1px solid var(--line)}
+#rtSteps li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+#rtSteps .ic{flex:none;width:28px;height:28px;color:var(--ink)}
+#rtSteps .ic svg{width:28px;height:28px}
+#rtSteps .tx{flex:1;min-width:0;font-size:15px;font-weight:700;line-height:1.35}
+#rtSteps .tx em{display:block;font-style:normal;font-size:12px;color:var(--sub);font-weight:600}
+#rtSteps .ds{flex:none;font-size:13px;color:var(--sub);text-align:right;white-space:nowrap;padding-top:2px}
+#rtSteps li.sa .ic{display:grid;place-items:center;font-weight:900;font-size:12px;color:#fff;background:var(--blue);border-radius:8px}
 .fromRow{display:flex;align-items:center;gap:8px;min-height:34px}
 .fromRow .dot{flex:none;width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
 .fromRow .dot.g{background:var(--go)}.fromRow .dot.r{background:var(--hot)}
@@ -79,7 +91,11 @@ svg{display:block}
 #modeBtn{bottom:calc(var(--bot) + 90px)}
 #zoomBox{position:fixed;z-index:15;right:12px;bottom:calc(var(--bot) + 156px);display:flex;flex-direction:column;background:var(--card);border-radius:27px;box-shadow:var(--shadow);overflow:hidden}
 #zoomBox button{width:54px;height:50px;display:grid;place-items:center;color:var(--ink);touch-action:manipulation}
-#zoomBox button+button{border-top:1px solid var(--line)}
+#zoomBox button+button{border-top:1px solid var(--line)}.maplibregl-ctrl-bottom-left{bottom:calc(var(--bot) + 6px);transition:bottom .2s}
+body.sheeton .maplibregl-ctrl-bottom-left{bottom:calc(var(--sheet,220px) + 4px)}
+body.nav .maplibregl-ctrl-bottom-left{bottom:calc(var(--navbar,96px) + 124px)}
+.maplibregl-ctrl-scale{background:rgba(255,255,255,.85);color:#0f172a;border-color:#0f172a;font-size:11px;font-weight:700;border-radius:0 0 4px 4px}
+
 body.sheeton #zoomBox{bottom:calc(var(--sheet,220px) + 142px)}
 body.nav #zoomBox{bottom:calc(var(--navbar,96px) + 142px)}
 #locBtn{bottom:calc(var(--bot) + 24px);color:var(--acc)}
@@ -226,6 +242,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   #recenter{left:auto;right:80px;transform:none;bottom:12px}
   #spdPanel{bottom:12px;right:calc(env(safe-area-inset-right) + 80px)}
   #volPanel{bottom:12px;right:calc(env(safe-area-inset-right) + 80px)}
+  body.nav .maplibregl-ctrl-bottom-left{bottom:12px;left:calc(env(safe-area-inset-left) + min(340px,40vw) + 100px)}
   #spBox{left:calc(env(safe-area-inset-left) + min(340px,40vw) + 20px);bottom:12px}
 }
 </style>
@@ -255,6 +272,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 
 <!-- ルートの確認 -->
 <div id="routeSheet" class="sheet hide">
+  <div class="grab" id="rtGrab"><i></i><span id="rtGrabTx">上に引っ張ると経路の一覧</span></div>
   <div class="fromRow"><span class="dot g"></span><span class="lab">出発</span><b id="fromName">現在地</b><button id="fromReset" class="hide">現在地に戻す</button><button id="fromBtn">変更</button></div>
   <div class="fromRow"><span class="dot r"></span><span class="lab">到着</span><h2 id="rtName"></h2></div>
   <div id="alts"></div>
@@ -268,6 +286,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
     <button class="btn sec" id="simBtn">試す</button>
     <button class="btn sec" id="rtClose" aria-label="閉じる">✕</button>
   </div>
+  <ol id="rtSteps" class="hide"></ol>
   <p class="note" id="rtNote"></p>
 </div>
 
@@ -344,8 +363,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 15;
-const APP_NEWS = ['出発地を指定してルート検索（ルート画面の「出発」の「変更」）', '指定した出発地からも「試す」で試走できる', '案内開始で出発地から離れているときは、着くまで「出発地へ向かってください」を表示'];
+const APP_VER = 16;
+const APP_NEWS = ['ルート画面を上に引っ張ると、曲がる所の一覧（もう一度下に引っ張ると戻る）', '地図の左下に縮尺を表示', '目的地に着いたら自動で案内を終了'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -407,6 +426,7 @@ const map = new maplibregl.Map({
   attributionControl: {compact: true}, pitchWithRotate: true, dragRotate: true, maxPitch: 60,
 });
 document.body.classList.toggle('day', !dark);
+map.addControl(new maplibregl.ScaleControl({maxWidth: 110, unit: 'metric'}), 'bottom-left');   // 縮尺
 
 // 運転中に見やすいよう、道路の色と太さ・背景を書き換える
 const PAL = {
@@ -648,9 +668,10 @@ function showPlace(x) {
   openSheet('placeSheet');
 }
 function openSheet(id) {
+  if (id !== 'routeSheet' && $('routeSheet').classList.contains('exp')) expandRoute(false);
   ['placeSheet', 'routeSheet'].forEach(s => $(s).classList.toggle('hide', s !== id));
   document.body.classList.toggle('sheeton', !!id);
-  if (id) requestAnimationFrame(() => document.documentElement.style.setProperty('--sheet', $(id).offsetHeight + 'px'));
+  if (id && !$(id).classList.contains('exp')) requestAnimationFrame(() => document.documentElement.style.setProperty('--sheet', $(id).offsetHeight + 'px'));
 }
 $('plClose').onclick = () => { openSheet(null); if (destPin) { destPin.remove(); destPin = null; } };
 $('plRoute').onclick = () => place && planRoute(place);
@@ -822,7 +843,43 @@ function selectRoute(i, fit) {
     <span>${fmtDist(r.dist)}${e ? '・約' + e.yen.toLocaleString() + '円' : r.hw ? '・高速' : ''}</span></button>`; }).join('') : '';
   $('rtNote').textContent = `ルート：${route.src}。時間は信号待ちなどを考えた目安で、渋滞は含みません。料金は NEXCO 普通区間の計算式による目安で、都市高速・大都市近郊区間・割引は含みません`;
   $('goBtn').disabled = $('simBtn').disabled = false;
-  requestAnimationFrame(() => document.documentElement.style.setProperty('--sheet', $('routeSheet').offsetHeight + 'px'));
+  if ($('routeSheet').classList.contains('exp')) renderSteps();
+  else requestAnimationFrame(() => document.documentElement.style.setProperty('--sheet', $('routeSheet').offsetHeight + 'px'));
+}
+// ルート画面を上に引っ張る → 曲がる所の一覧（もう一度下に引っ張ると戻る）
+function renderSteps() {
+  if (!route) return;
+  const ms = route.mans.filter(m => !minor(m));
+  const rows = [];
+  ms.forEach((m, i) => {
+    const next = ms[i + 1], len = next ? next.at - m.at : 0;
+    const spot = [...m.num, ...m.name, ...m.branch].join(' ');
+    const tw = m.toward.length ? m.toward.join('・') + ' 方面' : '';
+    const title = m.icon === 'start' ? (origin ? origin.name : '現在地') + 'から出発' : m.icon === 'arrive' ? m.action.replace('目的地', '目的地に到着') : m.action;
+    const sub = [spot, tw, m.icon !== 'arrive' && m.road ? m.road + (m.icon === 'start' ? ' を進む' : 'へ') : '', m.icon === 'arrive' && dest ? dest.name : ''].filter(Boolean).join('　');
+    rows.push(`<li><span class="ic">${ICON[m.icon] || ICON.straight}</span><span class="tx">${esc(title)}${sub ? `<em>${esc(sub)}</em>` : ''}</span><span class="ds">${len ? fmtDist(len) : ''}</span></li>`);
+    (route.sapa || []).filter(x => x.at > m.at && (!next || x.at <= next.at)).forEach(x =>     // 高速の SA・PA も間に
+      rows.push(`<li class="sa"><span class="ic">${x.kind}</span><span class="tx">${esc(x.name)}<em>出発から ${fmtDist(x.at)}</em></span><span class="ds"></span></li>`));
+  });
+  $('rtSteps').innerHTML = rows.join('');
+}
+function expandRoute(on) {
+  const sh = $('routeSheet');
+  sh.classList.toggle('exp', on);
+  $('rtSteps').classList.toggle('hide', !on);
+  $('rtGrabTx').textContent = on ? '下に引っ張ると地図に戻る' : '上に引っ張ると経路の一覧';
+  if (on) { renderSteps(); sh.scrollTop = 0; }
+}
+{ let y0 = null, st0 = 0;
+  const sh = $('routeSheet');
+  sh.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; st0 = sh.scrollTop; }, {passive: true});
+  sh.addEventListener('touchend', e => {
+    if (y0 === null) return;
+    const dy = e.changedTouches[0].clientY - y0; y0 = null;
+    if (dy < -50 && !sh.classList.contains('exp')) expandRoute(true);
+    else if (dy > 60 && sh.classList.contains('exp') && st0 <= 0) expandRoute(false);
+  }, {passive: true});
+  $('rtGrab').onclick = () => expandRoute(!sh.classList.contains('exp'));
 }
 $('alts').onclick = e => { const b = e.target.closest('[data-k]'); if (b) selectRoute(+b.dataset.k, false); };
 map.on('click', 'alts-line', e => { const f = e.features && e.features[0]; if (f && !navigating) selectRoute(f.properties.k, false); });
@@ -1457,7 +1514,8 @@ function onMove() {
   if (rest < 25) {
     hideJunc();
     renderBanner({icon: 'arrive', action: '目的地に到着', num: [], name: [dest.name], branch: [], toward: []}, 0, null, false);
-    if (!spoken.arrive) { spoken.arrive = 1; announce(null, ['arrive'], true, '目的地に到着しました。案内を終了します'); clearInterval(simTimer); simTimer = null; }
+    if (!spoken.arrive) { spoken.arrive = 1; announce(null, ['arrive'], true, '目的地に到着しました。案内を終了します'); clearInterval(simTimer); simTimer = null;
+      setTimeout(() => { if (navigating && spoken.arrive) { endNav(); toast('目的地に到着しました。案内を終了しました', 3000); } }, 4000); }   // 少し待って自動で終了
     return;
   }
   const m = nextMan(s.along) || route.mans[route.mans.length - 1];
