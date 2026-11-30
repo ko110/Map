@@ -614,8 +614,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 61;
-const APP_NEWS = ['検索：近く（約15km）のお店を名前・ブランド名からも直接探すように（例：「ENEOS」で一番近いスタンドが上に）', '「エネオス」「イデミツ」などカタカナでもヒット', 'ルートを引っぱって変える機能は、精度が足りないため外しました'];
+const APP_VER = 62;
+const APP_NEWS = ['検索の並び順を改善：距離をしっかり効かせ、同じチェーンなら近い順に（「エネオス 豊川インターTS」などカタカナ名の店も上に）', '近くのお店の検索を軽く・速くし、支店名（〇〇SS など）が登録されていれば表示', '近くのお店検索の件数・かかった秒数を「案内の記録」に残すように'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1352,21 +1352,27 @@ async function cachedJson(url, signal) {
 }
 // 近く（約15km）の店・施設を、名前／ブランド名の一部で探す（大文字小文字は区別しない）。同じ文字は3分間保存
 const nearCache = new Map();
-async function nearSearch(q, c, signal) {
-  const key = q + '|' + c[0].toFixed(2) + ',' + c[1].toFixed(2), h = nearCache.get(key);
+async function nearSearch(q, c, signal, alt) {
+  const key = q + '|' + (alt || '') + '|' + c[0].toFixed(2) + ',' + c[1].toFixed(2), h = nearCache.get(key);
   if (h && Date.now() - h.t < 180000) return h.r;
-  const re = q.replace(/[\\.*+?^${}()|[\]"]/g, '.').replace(/\s+/g, '.*');   // 記号は「何でも1文字」に
+  const esc1 = t => t.replace(/[\\.*+?^${}()|[\]"]/g, '.').replace(/\s+/g, '.*');   // 記号は「何でも1文字」に
+  const re = [...new Set([q, alt].filter(Boolean))].map(esc1).join('|');   // 例：ENEOS|エネオス
   const ar = `(around:15000,${c[1].toFixed(5)},${c[0].toFixed(5)})`;
-  const j = await overpass(`[out:json][timeout:12];(nwr["name"~"${re}",i]${ar};nwr["brand"~"${re}",i]${ar};nwr["name:ja"~"${re}",i]${ar};nwr["brand:ja"~"${re}",i]${ar};);out center tags 60;`, true, 12000);
+  const t0 = Date.now();
+  let j;
+  try { j = await overpass(`[out:json][timeout:20];nwr[~"^(name|brand|name:ja|brand:ja|name:en)$"~"${re}",i]${ar};out center tags 80;`, true, 22000); }
+  catch (e) { logLine(`近くのお店検索「${q}」：失敗（${ovErr}）`); throw e; }
+  logLine(`近くのお店検索「${q}」：${(j.elements || []).length}件（${((Date.now() - t0) / 1000).toFixed(1)}秒）`);
   if (signal && signal.aborted) return [];
   const r = [];
   for (const el of j.elements || []) {
     const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
     if (lat == null || t.highway || t.route || t.boundary || t.railway === 'rail') continue;   // 道路・路線などの名前は除く
     let name = t['name:ja'] || t.name || t['brand:ja'] || t.brand; if (!name) continue;
-    if (t.branch && !name.includes(t.branch)) name += ' ' + t.branch;
+    const br = t['branch:ja'] || t.branch;
+    if (br && !name.includes(br)) name += ' ' + br;   // 支店名（〇〇SS・〇〇店）
     const kind = t.amenity === 'fuel' ? 'ガソリンスタンド' : t.shop === 'convenience' ? 'コンビニ' : '';
-    const x = {p: [lon, lat], name, sub: [kind, t['addr:city'] || '', '近くのお店'].filter(Boolean).join(' '), src: 'poi'};
+    const x = {p: [lon, lat], name, sub: [kind, [t['addr:city'], t['addr:quarter'] || t['addr:suburb'] || t['addr:neighbourhood']].filter(Boolean).join('')].filter(Boolean).join('・') || '近くのお店', src: 'poi', near: true};
     if (!r.some(y => hav(y.p, x.p) < 50 && y.name === x.name)) r.push(x);
   }
   r.sort((a, b) => hav(c, a.p) - hav(c, b.p));
@@ -1381,26 +1387,35 @@ async function suggest(q0) {
   const ac = sugAc = new AbortController();
   const local = localMatch(q0);
   const vs = qVariants(q);
-  let gsi = [], poi = [], near = [], done = 0;
+  let gsi = [], poi = [], near = [], done = 0, nearDone = false;
   // ③ 近くのお店（名前・ブランド）を OpenStreetMap から直接探す：Photon は有名な所が優先されて、近くのチェーン店が出にくいため
   const nearOn = q.length >= 2 && q.length <= 20 && !/丁目|番地|[都道府県]$|^\d|[市区町村]$/.test(q) && !/[0-9]{3,}/.test(q);
   const total = nearOn ? 3 : 2;
   const render = () => {
     if (seq !== sugSeq) return;
     // 名前の合い方（完全一致＞前方一致＞含む＞一部だけ）と距離を合わせて並べる。遠い同名より、近くの「〇〇駅東口」などが上に
-    const fq = foldQ(q), fq0 = foldQ(q.replace(/駅$/, ''));
-    const tier = x => { const n = foldQ(x.name), last = foldQ(String(x.name).split(/\s+/).pop()), nm = x.src === 'gsi' ? last : n;
-      return nm === fq || (x.station && fq0 && nm.replace(/駅$/, '') === fq0) ? 0 : nm.startsWith(fq) ? 1 : n.includes(fq) ? 2 : 3; };
-    const score = x => tier(x) + Math.min(hav(c, x.p) / 200000, 2);
+    // 打った文字（例：エネオス）と、読み替えた文字（例：ENEOS）のどちらに合ってもよい
+    const fqs = [...new Set([foldQ(q), foldQ(normQ(q0))])].filter(Boolean), fq0s = fqs.map(f => f.replace(/駅$/, ''));
+    const tier = x => {
+      const n = foldQ(x.name), last = foldQ(String(x.name).split(/\s+/).pop()), nm = x.src === 'gsi' ? last : n;
+      let best = 2.5;
+      fqs.forEach((fq, i) => {
+        const v = nm === fq || (x.station && fq0s[i] && nm.replace(/駅$/, '') === fq0s[i]) ? 0 : nm.startsWith(fq) ? .15 : n.includes(fq) ? .35 : 2.5;
+        best = Math.min(best, v);
+      });
+      return best;
+    };
+    // 距離は対数で効かせる（5km と 10km の差はしっかり、500km と 1000km の差は小さく）。名前の合い方の差は小さめ
+    const score = x => tier(x) + Math.log10(1 + hav(c, x.p) / 1000);
     const poi2 = [...near, ...poi.filter(x => !near.some(n => hav(n.p, x.p) < 80))];
     const all = [...gsi, ...poi2.filter(x => !gsi.some(g => hav(g.p, x.p) < 60))].filter(x => !local.some(l => hav(l.p, x.p) < 60));
     const api = all.map(x => [score(x), x]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
     items = [...local, ...api];
-    const tail = done < total ? '<div class="hint">検索中…</div>' : items.length ? '' : '<div class="hint">見つかりませんでした</div>';
+    const tail = done < total ? '<div class="hint">' + (nearOn && !nearDone ? '近くのお店も探しています…' : '検索中…') + '</div>' : items.length ? '' : '<div class="hint">見つかりませんでした</div>';
     showList(items.map((x, i) => row(i, x)).join('') + tail);
   };
   if (local.length) render();
-  if (nearOn) nearSearch(q, c, ac.signal).then(r => { near = r; }).catch(() => {}).finally(() => { done++; render(); });
+  if (nearOn) nearSearch(q, c, ac.signal, normQ(q0)).then(r => { near = r; }).catch(() => {}).finally(() => { done++; nearDone = true; render(); });
   // ① 国土地理院 住所検索（優先）。「3丁目」「三丁目」などは両方で聞く
   Promise.all(vs.filter(v => v === q || !/^[\u30a1-\u30f6ー\s]+$/.test(v)).slice(0, 2).map(v => cachedJson('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(v), ac.signal).catch(() => [])))
     .then(js => {
