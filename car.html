@@ -603,8 +603,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 52;
-const APP_NEWS = ['夜モードの配色が反映されていなかったのを修正（昼夜の切り替えで元の真っ黒な見た目に戻っていた）', '地図の見た目は、読み込む前に色を書き換えてから表示するように', '夜：背景 濃いネイビーグレー・一般道 明るい灰色・国道 アンバー・高速 エメラルド・文字はほぼ白'];
+const APP_VER = 53;
+const APP_NEWS = ['夜モードでも昼と同じ情報（地名・施設名・学校や公園・路線番号・建物）が出るように：昼と同じ地図データを使い、夜は色だけ塗り替え', '路線番号（白い盾）は昼夜とも同じ見え方。施設名・地名は夜は明るい文字＋濃紺の縁取り', '幹線道路の名前が近づかないと出なかったのを修正', '地図の配色を適用したことを「案内の記録」に残すように'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -661,7 +661,8 @@ const fmtClock = s => new Date(Date.now() + s * 1000).toLocaleTimeString('ja-JP'
 
 // ===== 地図（MapLibre GL JS） =====
 let dark = store.get('dark', true);
-const STYLE_URL = d => 'https://tiles.openfreemap.org/styles/' + (d ? 'dark' : 'liberty');
+// 昼も夜も同じ『liberty』を使い、夜は色だけ塗り替える（夜専用の dark は文字・路線番号・施設名が少ないため）
+const STYLE_URL = d => 'https://tiles.openfreemap.org/styles/liberty';
 // 地図の絵（タイル）と文字の形（フォント）は、取ったものをブラウザ内（Cache Storage）に保存して、次からはそこから出す
 //   → 一度見た場所・先に保存したルート周辺は、電波が無くても白くならない
 const TILE_CACHE = 'navi-tiles-v1', TILE_MAX = 6000;
@@ -737,14 +738,19 @@ function roadWidth(casing) {
 }
 // 1つのレイヤーの書き換え。paint(p, v)・layout(p, v)・zoom(min) は、地図に直接 or JSON に書く関数
 function styleRule(ly, P, paint, layout, zoom, getLayout) {
-  const sl = ly['source-layer'] || '', id = ly.id, t = ly.type;
+  const sl = ly['source-layer'] || '', id = ly.id, t = ly.type, N = P === PAL.night;
   if (t === 'background') { paint('background-color', P.bg); return; }
+  if (t === 'raster') { if (N) { paint('raster-brightness-max', .35); paint('raster-saturation', -.5); } return; }   // 広域の衛星風の絵（遠くを見たとき）
   if (sl === 'water' && t === 'fill') { paint('fill-color', P.water); paint('fill-opacity', 1); return; }
-  if (sl === 'waterway' && t === 'line') { paint('line-color', P.water === '#0f172a' ? '#1e3a5f' : P.water); paint('line-opacity', .9); return; }
+  if (sl === 'waterway' && t === 'line') { paint('line-color', N ? '#1e3a5f' : P.water); paint('line-opacity', .9); return; }
   if (['landcover', 'park'].includes(sl) && t === 'fill') { paint('fill-color', P.green); paint('fill-opacity', P.greenOp * (sl === 'park' ? 1 : .7)); return; }
-  if (sl === 'landuse' && t === 'fill') { if (dark) paint('fill-color', P.green); paint('fill-opacity', P.land * (dark ? .5 : 1)); return; }
-  if (sl === 'building' || sl === 'housenumber') { layout('visibility', 'none'); return; }                    // 建物・番地は消してすっきり
-  if (sl === 'poi' || sl === 'aerodrome_label' || sl === 'mountain_peak' || sl === 'aeroway') { layout('visibility', 'none'); return; }   // お店などのアイコンは消す
+  if (sl === 'landuse' && t === 'fill') { if (N) paint('fill-color', P.green); paint('fill-opacity', P.land * (N ? .5 : 1)); return; }
+  // 建物：昼も夜も表示（夜は背景より少し明るい紺）
+  if (sl === 'building') {
+    if (t === 'fill') { if (N) { paint('fill-color', '#263142'); paint('fill-outline-color', '#323f55'); } return; }
+    if (t === 'fill-extrusion') { if (N) { paint('fill-extrusion-color', '#263142'); paint('fill-extrusion-opacity', .8); } return; }
+  }
+  if (sl === 'aeroway' && N) { if (t === 'fill') paint('fill-color', '#2a3445'); if (t === 'line') paint('line-color', '#3b485e'); return; }
   if (sl === 'boundary') { paint('line-opacity', .35); return; }
   if (sl === 'transportation' && t === 'line') {
     const casing = /casing|outline/.test(id), tunnel = /tunnel/.test(id);
@@ -755,13 +761,23 @@ function styleRule(ly, P, paint, layout, zoom, getLayout) {
     if (/path|pedestrian|footway|cycle|steps|track/.test(id)) zoom(15);   // 歩道などは近くで見たときだけ
     return;
   }
+  // 夜：上で扱っていない面・線（公園の縁・氷・砂など）も暗く
+  if (N && t === 'fill') { paint('fill-color', '#222c3b'); return; }
+  if (N && t === 'line' && sl !== 'transportation') { paint('line-color', '#334155'); return; }
   if (t === 'symbol') {
     const tf = getLayout('text-field');
     if (tf && /name/.test(JSON.stringify(tf))) layout('text-field', ['coalesce', ['get', 'name:ja'], ['get', 'name']]);   // 英語の併記をやめて日本語に
-    const major = /motorway|trunk|primary|city|town|state|country|ref|shield/.test(id);
+    // 路線番号（白い盾の中に黒い数字）は、文字色を変えない（昼夜とも同じ見え方）
+    const shield = /shield/.test(id) || /shield|road_/.test(JSON.stringify(getLayout('icon-image') || ''));
+    if (shield) return;
+    const major = /motorway|trunk|primary|major|city|town|state|country/.test(id);
     if (sl === 'transportation_name' || sl === 'place' || sl === 'water_name') {
-      paint('text-color', sl === 'water_name' ? (dark ? '#8cb8e0' : '#3d6f99') : major ? P.label : P.minor);
+      paint('text-color', sl === 'water_name' ? (N ? '#8cb8e0' : '#3d6f99') : major ? P.label : P.minor);
       paint('text-halo-color', P.halo); paint('text-halo-width', P.haloW); paint('text-opacity', 1); paint('text-halo-blur', .3);
+    } else if (N) {
+      // 施設名（学校・公園・大学・駅・空港など）・番地：夜は明るい文字＋濃紺の縁取り（アイコンはそのまま）
+      paint('text-color', sl === 'housenumber' ? '#94a3b8' : '#cbd5e1');
+      paint('text-halo-color', P.halo); paint('text-halo-width', P.haloW); paint('text-halo-blur', .3);
     }
     // 細かい地名（丁目・字など）と細い道の名前は、近くで見たときだけ
     if (sl === 'place' && /village|hamlet|suburb|neighbourhood|quarter|other|isolated/.test(id)) zoom(14);
@@ -790,8 +806,11 @@ async function loadMapStyle(isDark) {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const js = await res.json();
     if (isDark !== dark || usingBackup) return;   // 待っている間に切り替わった
-    map.setStyle(patchStyle(js, isDark), {diff: false});
+    const n = (js.layers || []).length;
+    map.setStyle(patchStyle(js, isDark), {diff: false, validate: false});
+    try { logLine('地図：' + (isDark ? '夜' : '昼') + 'の配色を適用（' + n + '層）'); } catch (e) {}
   } catch (e) {
+    try { logLine('地図：配色の書き換えに失敗→読み込み後に塗り直し（' + (e && e.message || e) + '）'); } catch (e2) {}
     if (!usingBackup) map.setStyle(STYLE_URL(isDark), {diff: false});   // 書き換えられなくても、読み込んだあと customize で塗り直す
   }
 }
