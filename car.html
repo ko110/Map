@@ -277,6 +277,10 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 .seg button{min-width:54px;height:34px;border-radius:9px;color:var(--ink);font-weight:800;font-size:14px;flex:1}
 .seg button.on{background:var(--blue);color:#fff}
 .seg.wide{width:100%}
+#setPanel .setc{overflow-x:hidden}
+#setPanel .srow>span{flex:1;min-width:0}
+#setPanel .srow>.seg{flex:none;max-width:64%}
+#setPanel .srow>.seg button{min-width:0;padding:0 9px;white-space:nowrap;font-size:13px}
 .icons{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .icons button{height:64px;border-radius:12px;background:var(--card2);display:grid;place-items:center;font-size:10px;color:var(--sub);font-weight:700;padding:4px 0}
 .icons button.on{outline:3px solid var(--blue)}
@@ -606,8 +610,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 58;
-const APP_NEWS = ['ルートを指で引っぱって変えられるように：青いルートの線を長押し → 動かして離すと、そこを通るルートに（経由地として追加・削除もできます）', '東海地方（＋周辺）の SA・PA・料金所・IC/JCT名・オービスを裏でまとめて保存。この範囲は初回のルート検索からすぐ一覧に出ます（設定で状態の確認・今すぐ取得）'];
+const APP_VER = 59;
+const APP_NEWS = ['設定画面が横にはみ出して、左側が見えなくなることがあったのを修正', '起動時のマナーモードの案内が、すぐ閉じてしまわないように', 'ルートを指で引っぱって変えられるように：青いルートの線を長押し → 動かして離す', '東海地方（＋周辺）の SA・PA・料金所などを裏でまとめて保存し、初回からすぐ一覧に'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -639,7 +643,9 @@ function showSoundNote(close) {
     ? `<b>🔔 音声案内について</b><ul><li>「マナーモードでも鳴らす」が ON なので、マナーモード中も音声が鳴ります</li><li>その代わり、YouTube などの音楽は止まります</li><li>音量はiPhone本体の音量ボタンでも調整してください</li></ul><button class="btn pri newsOk" id="newsOk">OK</button>`
     : `<b>🔕 マナーモードを解除してください</b><ul><li>iPhone がマナーモード（消音）のままだと、音声案内は鳴りません</li><li>本体横のスイッチ／アクションボタンで解除するか、コントロールセンターで🔔にしてください</li><li>音量はiPhone本体の音量ボタンでも調整してください</li><li>マナーモードのままでも鳴らしたいときは、設定の「マナーモードでも鳴らす」を ON に（音楽は止まります）</li></ul><button class="btn pri newsOk" id="newsOk">OK</button>`;
   el.classList.remove('hide', 'out');
-  $('newsOk').onclick = close;
+  const t0 = Date.now();
+  $('newsOk').onclick = () => { if (Date.now() - t0 > 700) close(); };   // 1枚目の OK を押した指で、すぐ閉じてしまわないように
+  try { setTimeout(() => logLine('起動時の案内：マナーモードの注意を表示'), 0); } catch (e) {}
 }
 showNews(true);
 async function checkUpdate() {
