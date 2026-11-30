@@ -614,8 +614,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 60;
-const APP_NEWS = ['ルートの引っぱり変更を改良：指の下の道路に吸い付いて光り、道の名前を表示。離すと「その道の上を・その向きに・止まらずに通る」経由地にするので、狙った道（例：国道1号）に乗りやすく', '東海地方のデータ：取得中は経過秒数つきの表示を出すように。設定には取得した日時（時刻まで）を表示', '途中でアプリを閉じて取得が止まったときは、次に開いたときにすぐやり直す'];
+const APP_VER = 61;
+const APP_NEWS = ['検索：近く（約15km）のお店を名前・ブランド名からも直接探すように（例：「ENEOS」で一番近いスタンドが上に）', '「エネオス」「イデミツ」などカタカナでもヒット', 'ルートを引っぱって変える機能は、精度が足りないため外しました'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1337,6 +1337,7 @@ const ALIAS = [
   [/ファミマ/g, 'ファミリーマート'], [/セブイレ|セブンイレブン/g, 'セブン-イレブン'], [/^セブン$/, 'セブン-イレブン'],
   [/スタバ/g, 'スターバックス'], [/マクド|^マック$/g, 'マクドナルド'], [/ドンキ(?!ホーテ)/g, 'ドン・キホーテ'], [/ミスド/g, 'ミスタードーナツ'],
   [/ケンタ(?!ッキー)/g, 'ケンタッキーフライドチキン'], [/セコマ/g, 'セイコーマート'], [/サイゼ(?!リヤ)/g, 'サイゼリヤ'], [/デニーズ/g, 'デニーズ'],
+  [/エネオス/g, 'ENEOS'], [/イデミツ|いでみつ/g, '出光'], [/アポロステーション/g, 'apollostation'], [/コスモ石油/g, 'コスモ'],
   [/ロイホ/g, 'ロイヤルホスト'], [/ガソスタ/g, 'ガソリンスタンド'], [/コメダ(?!珈琲)/g, 'コメダ珈琲'], [/ミニスト(?!ップ)/g, 'ミニストップ'],
 ];
 const expand = q => ALIAS.reduce((t, [re, to]) => t.replace(re, to), q);
@@ -1349,6 +1350,30 @@ async function cachedJson(url, signal) {
   sugCache.set(url, {t: Date.now(), j}); if (sugCache.size > 80) sugCache.delete(sugCache.keys().next().value);
   return j;
 }
+// 近く（約15km）の店・施設を、名前／ブランド名の一部で探す（大文字小文字は区別しない）。同じ文字は3分間保存
+const nearCache = new Map();
+async function nearSearch(q, c, signal) {
+  const key = q + '|' + c[0].toFixed(2) + ',' + c[1].toFixed(2), h = nearCache.get(key);
+  if (h && Date.now() - h.t < 180000) return h.r;
+  const re = q.replace(/[\\.*+?^${}()|[\]"]/g, '.').replace(/\s+/g, '.*');   // 記号は「何でも1文字」に
+  const ar = `(around:15000,${c[1].toFixed(5)},${c[0].toFixed(5)})`;
+  const j = await overpass(`[out:json][timeout:12];(nwr["name"~"${re}",i]${ar};nwr["brand"~"${re}",i]${ar};nwr["name:ja"~"${re}",i]${ar};nwr["brand:ja"~"${re}",i]${ar};);out center tags 60;`, true, 12000);
+  if (signal && signal.aborted) return [];
+  const r = [];
+  for (const el of j.elements || []) {
+    const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
+    if (lat == null || t.highway || t.route || t.boundary || t.railway === 'rail') continue;   // 道路・路線などの名前は除く
+    let name = t['name:ja'] || t.name || t['brand:ja'] || t.brand; if (!name) continue;
+    if (t.branch && !name.includes(t.branch)) name += ' ' + t.branch;
+    const kind = t.amenity === 'fuel' ? 'ガソリンスタンド' : t.shop === 'convenience' ? 'コンビニ' : '';
+    const x = {p: [lon, lat], name, sub: [kind, t['addr:city'] || '', '近くのお店'].filter(Boolean).join(' '), src: 'poi'};
+    if (!r.some(y => hav(y.p, x.p) < 50 && y.name === x.name)) r.push(x);
+  }
+  r.sort((a, b) => hav(c, a.p) - hav(c, b.p));
+  const out = r.slice(0, 20);
+  nearCache.set(key, {t: Date.now(), r: out}); if (nearCache.size > 50) nearCache.delete(nearCache.keys().next().value);
+  return out;
+}
 async function suggest(q0) {
   const q = expand(normQ(q0));
   const seq = ++sugSeq, c = center();
@@ -1356,7 +1381,10 @@ async function suggest(q0) {
   const ac = sugAc = new AbortController();
   const local = localMatch(q0);
   const vs = qVariants(q);
-  let gsi = [], poi = [], done = 0;
+  let gsi = [], poi = [], near = [], done = 0;
+  // ③ 近くのお店（名前・ブランド）を OpenStreetMap から直接探す：Photon は有名な所が優先されて、近くのチェーン店が出にくいため
+  const nearOn = q.length >= 2 && q.length <= 20 && !/丁目|番地|[都道府県]$|^\d|[市区町村]$/.test(q) && !/[0-9]{3,}/.test(q);
+  const total = nearOn ? 3 : 2;
   const render = () => {
     if (seq !== sugSeq) return;
     // 名前の合い方（完全一致＞前方一致＞含む＞一部だけ）と距離を合わせて並べる。遠い同名より、近くの「〇〇駅東口」などが上に
@@ -1364,13 +1392,15 @@ async function suggest(q0) {
     const tier = x => { const n = foldQ(x.name), last = foldQ(String(x.name).split(/\s+/).pop()), nm = x.src === 'gsi' ? last : n;
       return nm === fq || (x.station && fq0 && nm.replace(/駅$/, '') === fq0) ? 0 : nm.startsWith(fq) ? 1 : n.includes(fq) ? 2 : 3; };
     const score = x => tier(x) + Math.min(hav(c, x.p) / 200000, 2);
-    const all = [...gsi, ...poi.filter(x => !gsi.some(g => hav(g.p, x.p) < 60))].filter(x => !local.some(l => hav(l.p, x.p) < 60));
+    const poi2 = [...near, ...poi.filter(x => !near.some(n => hav(n.p, x.p) < 80))];
+    const all = [...gsi, ...poi2.filter(x => !gsi.some(g => hav(g.p, x.p) < 60))].filter(x => !local.some(l => hav(l.p, x.p) < 60));
     const api = all.map(x => [score(x), x]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
     items = [...local, ...api];
-    const tail = done < 2 ? '<div class="hint">検索中…</div>' : items.length ? '' : '<div class="hint">見つかりませんでした</div>';
+    const tail = done < total ? '<div class="hint">検索中…</div>' : items.length ? '' : '<div class="hint">見つかりませんでした</div>';
     showList(items.map((x, i) => row(i, x)).join('') + tail);
   };
   if (local.length) render();
+  if (nearOn) nearSearch(q, c, ac.signal).then(r => { near = r; }).catch(() => {}).finally(() => { done++; render(); });
   // ① 国土地理院 住所検索（優先）。「3丁目」「三丁目」などは両方で聞く
   Promise.all(vs.filter(v => v === q || !/^[\u30a1-\u30f6ー\s]+$/.test(v)).slice(0, 2).map(v => cachedJson('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(v), ac.signal).catch(() => [])))
     .then(js => {
@@ -1468,7 +1498,9 @@ map.on('click', () => showList(''));
 //   青いルートの線を長押し → そのまま動かす → 離した所を経由地にして、ルートを引き直す
 let drag = null;
 function xyToLL(xy) { const r = $('map').getBoundingClientRect(), ll = map.unproject([xy[0] - r.left, xy[1] - r.top]); return [+ll.lng.toFixed(6), +ll.lat.toFixed(6)]; }
+const ROUTE_DRAG = false;   // 引っぱってルート変更：精度が足りないため止めている（true で戻る）
 function onRouteLine(xy) {
+  if (!ROUTE_DRAG) return false;
   if (navigating || !route || !dest || $('routeSheet').classList.contains('hide')) return false;
   try {
     const r = $('map').getBoundingClientRect(), x = xy[0] - r.left, y = xy[1] - r.top, d = 14;
@@ -2059,7 +2091,7 @@ function renderVias() {
   viaPins.forEach(m => m.remove()); viaPins = [];
   vias.forEach((v, i) => {
     const el = document.createElement('div'); el.className = 'viaPin'; el.textContent = i + 1;
-    const mk = new maplibregl.Marker({element: el, draggable: !navigating}).setLngLat(v.p).addTo(map);
+    const mk = new maplibregl.Marker({element: el, draggable: ROUTE_DRAG && !navigating}).setLngLat(v.p).addTo(map);
     // 経由地のピンも、指で動かして付け直せる
     try { mk.on('dragend', async () => { const ll = mk.getLngLat(), p0 = [+ll.lng.toFixed(6), +ll.lat.toFixed(6)];
       const sn = snapRoad(p0), vx = viaFromSnap(sn, p0, v.heading ?? null); Object.assign(v, {p: vx.p, name: vx.name, drag: true, heading: vx.heading, rc: vx.rc}); renderVias();
@@ -2162,7 +2194,6 @@ function selectRoute(i, fit) {
     routes.forEach(r => r.coords.forEach(c => b.extend(c)));
     map.fitBounds(b, {padding: {top: 90, bottom: $('routeSheet').offsetHeight + 40, left: 40, right: 40}, bearing: 0, pitch: 0, duration: 800});
   }
-  if (!store.get('dragHint', false)) { store.set('dragHint', true); setTimeout(() => toast('ヒント：青いルートの線を長押しして動かすと、通る道を変えられます', 4500), 1500); }
   const etc = etcEstimate(route);
   $('rtInfo').innerHTML = `<b>${fmtTime(route.time)}</b><span>${fmtDist(route.dist)}・${fmtClock(route.time)} 到着</span>`
     + (etc ? `<em class="tag">ETC概算 約${etc.yen.toLocaleString()}円（${carClass === 'kei' ? '軽' : '普通車'}・目安）</em>` : route.toll ? '<em class="tag">有料道路あり</em>' : '');
