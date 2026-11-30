@@ -446,7 +446,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="fromRow"><span class="dot r"></span><span class="lab">到着</span><h2 id="rtName"></h2></div>
   <div id="alts"></div>
   <div class="big" id="rtInfo"></div>
-  <div class="opts">
+  <div class="seg wide" id="travelSeg" style="margin-top:10px"><button data-t="car">🚗 車</button><button data-t="walk">🚶 徒歩</button><button data-t="bike">🚲 自転車</button></div>
+  <div class="opts" id="carOpts">
     <label class="sw"><input type="checkbox" id="noHw"><span class="kn"></span>高速道路を使わない</label>
     <label class="sw"><input type="checkbox" id="noToll"><span class="kn"></span>有料道路を使わない</label>
   </div>
@@ -614,8 +615,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 62;
-const APP_NEWS = ['検索の並び順を改善：距離をしっかり効かせ、同じチェーンなら近い順に（「エネオス 豊川インターTS」などカタカナ名の店も上に）', '近くのお店の検索を軽く・速くし、支店名（〇〇SS など）が登録されていれば表示', '近くのお店検索の件数・かかった秒数を「案内の記録」に残すように'];
+const APP_VER = 63;
+const APP_NEWS = ['ルート検索で「🚗 車／🚶 徒歩／🚲 自転車」を選べるように（選んだものは次回も使います）', '徒歩・自転車：地図をより拡大して表示し、音声は 200m 手前と直前だけ。SA・PA、料金、分岐の図、休憩のお知らせは出しません'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1088,7 +1089,8 @@ $('sIcon').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) retu
 $('sColor').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; carColor = b.dataset.v; store.set('carColor', carColor); renderCar(); };
 const meMarker = new maplibregl.Marker({element: meEl, rotationAlignment: 'map', pitchAlignment: 'map'});
 let meOnMap = false;
-const SLOW = 1.4;   // 秒速1.4m ＝ 時速5km。これより遅い（停車中など）ときは、GPSのブレで向きを変えない
+// 秒速1.4m ＝ 時速5km。これより遅い（停車中など）ときは、GPSのブレで向きを変えない（徒歩は時速2km）
+function slowSpd() { try { return travel === 'walk' ? 0.6 : 1.4; } catch (e) { return 1.4; } }
 let shown = null;   // 画面に出す現在地（案内中、ルート線の近くなら線の上に寄せる）
 function dispPos(p) {
   if (!navigating || !route || waitJoin) return {p, s: null};
@@ -1101,7 +1103,7 @@ function setMe(p, hd, spd) {
   const prev = me;
   me = p;
   speed = spd || 0;
-  const moving = speed >= SLOW;
+  const moving = speed >= slowSpd();
   const dp = dispPos(me);
   shown = dp.p;
   if (moving) {
@@ -1154,7 +1156,7 @@ $('locBtn').onclick = () => {
 function cruiseCam(fast, z) {
   if (!me || !follow || navigating) return;
   if (document.body.classList.contains('sheeton') || document.body.classList.contains('reson') || pickFrom || !$('poiCard').classList.contains('hide')) return;   // 場所やルートを見ているときは動かさない
-  const H = window.innerHeight, moving = speed >= SLOW;
+  const H = window.innerHeight, moving = speed >= slowSpd();
   map.easeTo({center: shown || me, bearing: northUp ? 0 : heading, pitch: tilt3d ? 28 : 0, zoom: z || map.getZoom(),
     padding: {top: northUp ? 0 : H * 0.25, bottom: 0, left: 0, right: 0}, duration: fast ? 500 : moving ? 950 : 600, easing: t => t});
 }
@@ -1771,6 +1773,9 @@ const JUNC = new Set([17, 18, 19, 20, 21, 22, 23, 24, 25, 37, 38]);
 const txt = arr => (arr || []).map(e => e.text).filter(Boolean);
 // ルート検索の設定（高速道路・有料道路を使わない）
 let opt = store.get('opt', {noHw: false, noToll: false});
+let travel = store.get('travel', 'car');   // 'car' | 'walk' | 'bike'
+const TRAVEL_NAME = {car: '車', walk: '徒歩', bike: '自転車'};
+const isCar = () => travel === 'car';
 function parseTrip(trip) {
   // 経由地があると区間（legs）が分かれて返ってくるので、1本につなぐ
   let coords = [];
@@ -1807,8 +1812,10 @@ async function fetchValhalla(from, to, alts, vs = []) {
     if (!loose) { if (v.heading != null) { o.heading = v.heading; o.heading_tolerance = 60; } if (v.rc) o.search_filter = {min_road_class: v.rc[0], max_road_class: v.rc[1]}; }
     return o;
   };
-  const mkBody = loose => ({locations: [{lat: from[1], lon: from[0]}, ...vs.map(v => vloc(v, loose)), {lat: to[1], lon: to[0]}], costing: 'auto',
-    costing_options: {auto: {use_highways: opt.noHw ? 0 : 1, use_tolls: opt.noToll ? 0 : 1}},
+  const mkBody = loose => ({locations: [{lat: from[1], lon: from[0]}, ...vs.map(v => vloc(v, loose)), {lat: to[1], lon: to[0]}], costing: {car: 'auto', walk: 'pedestrian', bike: 'bicycle'}[travel],
+    costing_options: travel === 'walk' ? {pedestrian: {walking_speed: 4.8}}
+      : travel === 'bike' ? {bicycle: {bicycle_type: 'City', cycling_speed: 15}}   // ふつうの自転車（時速15km）
+      : {auto: {use_highways: opt.noHw ? 0 : 1, use_tolls: opt.noToll ? 0 : 1}},
     directions_options: {units: 'kilometers'}, alternates: alts && !vs.length ? 2 : 0});
   let body = mkBody(false), res, j;
   res = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(body)));
@@ -1827,7 +1834,8 @@ async function fetchValhalla(from, to, alts, vs = []) {
 async function fetchOSRM(from, to, alts, vs = []) {
   const ex = [opt.noToll ? 'toll' : '', opt.noHw ? 'motorway' : ''].filter(Boolean).join(',');
   const pts = [from, ...vs.map(v => v.p), to].map(p => p[0] + ',' + p[1]).join(';');
-  const j = await (await fetch(`https://routing.openstreetmap.de/routed-car/route/v1/driving/${pts}?overview=full&geometries=geojson&steps=true`
+  const prof = {car: 'routed-car', walk: 'routed-foot', bike: 'routed-bike'}[travel];
+  const j = await (await fetch(`https://routing.openstreetmap.de/${prof}/route/v1/driving/${pts}?overview=full&geometries=geojson&steps=true`
     + (alts && !vs.length ? '&alternatives=true' : '') + (ex ? '&exclude=' + ex : ''))).json();
   if (j.code !== 'Ok') throw new Error(j.code);
   const OM = {left: ['left', '左折'], right: ['right', '右折'], 'slight left': ['sleft', 'やや左'], 'slight right': ['sright', 'やや右'],
@@ -2202,6 +2210,7 @@ function selectRoute(i, fit) {
   }
   renderCams();
   setTimeout(() => prefetchTiles(route), 1500);
+  if (!route.interDone && !isCar()) { route.interDone = true; route.mainReady = Promise.resolve(); route.sapa = []; route.cams = []; }   // 徒歩・自転車：SA・PA／料金所／車線／信号などは調べない
   if (!route.interDone) { route.interDone = true; { const r = route; r.mainReady = new Promise(res => r._mainRes = res); } enrichSapa(route); { const r = route; setTimeout(() => enrichSignals(r), 2500); } enrichHighway(route); enrichJunctions(route).then(() => enrichLanes(route)); }
   if (navigating) return;
   if (fit) {
@@ -2209,12 +2218,13 @@ function selectRoute(i, fit) {
     routes.forEach(r => r.coords.forEach(c => b.extend(c)));
     map.fitBounds(b, {padding: {top: 90, bottom: $('routeSheet').offsetHeight + 40, left: 40, right: 40}, bearing: 0, pitch: 0, duration: 800});
   }
-  const etc = etcEstimate(route);
+  const etc = isCar() ? etcEstimate(route) : null;
   $('rtInfo').innerHTML = `<b>${fmtTime(route.time)}</b><span>${fmtDist(route.dist)}・${fmtClock(route.time)} 到着</span>`
-    + (etc ? `<em class="tag">ETC概算 約${etc.yen.toLocaleString()}円（${carClass === 'kei' ? '軽' : '普通車'}・目安）</em>` : route.toll ? '<em class="tag">有料道路あり</em>' : '');
-  $('alts').innerHTML = routes.length > 1 ? routes.map((r, k) => { const e = etcEstimate(r); return `<button data-k="${k}" class="${k === i ? 'on' : ''}"><b>${fmtTime(r.time)}</b>
-    <span>${fmtDist(r.dist)}${e ? '・約' + e.yen.toLocaleString() + '円' : r.hw ? '・高速' : ''}</span></button>`; }).join('') : '';
-  $('rtNote').textContent = `ルート：${route.src}。時間は信号待ちなどを考えた目安で、渋滞は含みません。料金は NEXCO 普通区間の計算式による目安で、都市高速・大都市近郊区間・割引は含みません`;
+    + (etc ? `<em class="tag">ETC概算 約${etc.yen.toLocaleString()}円（${carClass === 'kei' ? '軽' : '普通車'}・目安）</em>` : route.toll && isCar() ? '<em class="tag">有料道路あり</em>' : '');
+  $('alts').innerHTML = routes.length > 1 ? routes.map((r, k) => { const e = isCar() ? etcEstimate(r) : null; return `<button data-k="${k}" class="${k === i ? 'on' : ''}"><b>${fmtTime(r.time)}</b>
+    <span>${fmtDist(r.dist)}${isCar() ? (e ? '・約' + e.yen.toLocaleString() + '円' : r.hw ? '・高速' : '') : ''}</span></button>`; }).join('') : '';
+  $('rtNote').textContent = isCar() ? `ルート：${route.src}。時間は信号待ちなどを考えた目安で、渋滞は含みません。料金は NEXCO 普通区間の計算式による目安で、都市高速・大都市近郊区間・割引は含みません`
+    : `ルート：${route.src}（${TRAVEL_NAME[travel]}）。時間は${travel === 'walk' ? '時速4.8km' : '時速15km'}で計算した目安です。${travel === 'bike' ? '自転車が通れる道を優先しますが、歩道・車道の別は現地の標識に従ってください' : '歩道や横断歩道の情報は地図データにあるものだけです'}`;
   $('goBtn').disabled = $('simBtn').disabled = false;
   if ($('routeSheet').classList.contains('exp')) renderSteps();
   else requestAnimationFrame(() => document.documentElement.style.setProperty('--sheet', $('routeSheet').offsetHeight + 'px'));
@@ -2257,7 +2267,18 @@ function expandRoute(on) {
 $('alts').onclick = e => { const b = e.target.closest('[data-k]'); if (b) selectRoute(+b.dataset.k, false); };
 map.on('click', 'alts-line', e => { const f = e.features && e.features[0]; if (f && !navigating) selectRoute(f.properties.k, false); });
 // 高速道路・有料道路を使わない
-function renderOpt() { $('noHw').checked = opt.noHw; $('noToll').checked = opt.noToll; }
+function renderOpt() {
+  $('noHw').checked = opt.noHw; $('noToll').checked = opt.noToll;
+  $('carOpts').classList.toggle('hide', travel !== 'car');
+  $('travelSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === travel));
+}
+// 移動手段：車／徒歩／自転車（ルート検索の条件と、案内のしかたが変わる）
+$('travelSeg').onclick = e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.t === travel || navigating) return;
+  travel = b.dataset.t; store.set('travel', travel); renderOpt();
+  logLine('移動手段：' + TRAVEL_NAME[travel]);
+  if (dest) planRoute(dest);
+};
 renderOpt();
 ['noHw', 'noToll'].forEach(id => $(id).onchange = () => {
   opt = {noHw: $('noHw').checked, noToll: $('noToll').checked}; store.set('opt', opt);
@@ -3153,7 +3174,7 @@ function camera(fast) {
   if (!me || !follow) return;
   const kmh = speed * 3.6;
   // 縮尺の目盛り（幅100px）が 一般道＝100m・高速＝200m になる拡大率。1px あたり 約1.3m／2.6m
-  const mpp = onHwNow ? 2.6 : 1.3, lat = (shown || me)[1];
+  const mpp = travel === 'walk' ? 0.55 : travel === 'bike' ? 0.85 : onHwNow ? 2.6 : 1.3, lat = (shown || me)[1];   // 徒歩は約50m・自転車は約80m の縮尺
   const base = Math.log2(78271.517 * Math.cos(lat * Math.PI / 180) / mpp);
   const zoom = Math.max(10, Math.min(19.5, base + zoomAdj + turnZoom));
   const br = $('navTop').getBoundingClientRect(), H = window.innerHeight;
@@ -3174,7 +3195,7 @@ function onMove() {
     const curM = [...route.mans].reverse().find(x => x.at <= s.along + 8);
     onHwNow = ML ? ML.some(([a, b]) => s.along >= a && s.along <= b) : !!(curM && curM.hw && !([20, 21, 'off ramp'].includes(curM.type) && !curM.jctExit));   // 出口を出たら一般道
     const nm = nextMan(s.along);
-    const z = nm && !nm.hw && isTurn(nm) && nm.at - s.along <= 300 ? tzAmt : 0;
+    const z = isCar() && nm && !nm.hw && isTurn(nm) && nm.at - s.along <= 300 ? tzAmt : 0;
     camera(z !== turnZoom ? (turnZoom = z, true) : false); }
   // 進む先のルートだけを濃く
   const ahead = [pointAt(s.along), ...route.coords.slice(s.seg + 1)];
@@ -3267,14 +3288,15 @@ function onMove() {
   if (listPref && !listOn && juncFor === null) setList(true);   // 一覧にしていたら一覧のまま
   // 分岐の図：高速の分岐・出入口は 1km 手前から（模式図）、一般道の分かりにくい交差点は 250m 手前から（実際の形）
   const curHw = cur && cur.hw;
-  if (m.junc && (m.hw || curHw) && d <= 1000) showJunc(m, d, 1000, false);
+  if (!isCar()) hideJunc();
+  else if (m.junc && (m.hw || curHw) && d <= 1000) showJunc(m, d, 1000, false);
   else if (!m.hw && (isTurn(m) || tricky(m, then ? then.at - m.at : Infinity)) && d <= 250) showJunc(m, d, 250, true);
   else hideJunc();
 
   // 音声：高速 2km・1km・500m・200m／一般道 500m・200m・50m
   const hw = (cur && cur.hw) || m.hw;
   prefetchFor(m, hw);
-  const ths = hw ? [2000, 1000, 500, 200] : [500, 200, 50];
+  const ths = !isCar() ? (travel === 'walk' ? [200, 30] : [200, 50]) : hw ? [2000, 1000, 500, 200] : [500, 200, 50];   // 徒歩・自転車は 200m と直前だけ
   const isMerge = x => [25, 37, 38, 'merge'].includes(x.type);   // 合流は音声で案内しない（画面には出す）
   for (const th of isMerge(m) ? [] : [...ths].reverse()) {   // いちばん近い区切りから（曲がった直後に次が近いとき「500m先」と言わないように）
     const key = m.at + ':' + th;
@@ -3302,7 +3324,7 @@ function onMove() {
   const tb = (route.tolls || []).find(x => x.at > s.along + 30 && x.at - s.along <= 500);
   if (tb && !spoken['toll' + tb.at]) { spoken['toll' + tb.at] = 1; announce(null, ['toll'], false, 'まもなく料金所です', [], true); }
   // 1時間ごとに休憩のお知らせ（試すときは使わない）
-  if (restOn && !simTimer && Date.now() - restT0 >= 3600000) { restT0 = Date.now(); announce(null, ['rest'], false, '1時間走行しました。休憩しませんか', [], true); }
+  if (restOn && isCar() && !simTimer && Date.now() - restT0 >= 3600000) { restT0 = Date.now(); announce(null, ['rest'], false, '1時間走行しました。休憩しませんか', [], true); }
 }
 let lastMan = null, restT0 = Date.now(), simWas = false, trip = null;
 function showSummary(t) {
