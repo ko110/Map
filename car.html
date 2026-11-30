@@ -603,8 +603,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 55;
-const APP_NEWS = ['コンビニを、ボタンを押さなくても地図上で目立つ青い🏪マークで表示（ある程度拡大したとき）', '近づくと店名も表示（昼夜とも読みやすい色＋縁取り）'];
+const APP_VER = 56;
+const APP_NEWS = ['起動時、このお知らせの次に「マナーモードを解除しないと音声が鳴りません」の案内を表示', 'コンビニを、ボタンを押さなくても地図上で目立つ青い🏪マークで表示（ある程度拡大したとき）'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -621,14 +621,24 @@ function toast(t, ms = 3000) {
 }
 
 // ===== 版のお知らせ・新しい版のチェック =====
-function showNews() {
+function showNews(startup) {
   const el = $('news');
   el.innerHTML = `<b>カーナビ v${APP_VER}</b><ul>${APP_NEWS.map(t => `<li>${esc(t)}</li>`).join('')}</ul><button class="btn pri newsOk" id="newsOk">OK</button>`;
   el.classList.remove('hide', 'out');
   const close = () => { el.classList.add('out'); setTimeout(() => el.classList.add('hide'), 400); };
+  $('newsOk').onclick = startup ? () => showSoundNote(close) : close;
+}
+// 起動時：版のお知らせの次に、音が鳴る条件の案内
+function showSoundNote(close) {
+  const el = $('news');
+  let on = false; try { on = silentPlay; } catch (e) {}
+  el.innerHTML = on
+    ? `<b>🔔 音声案内について</b><ul><li>「マナーモードでも鳴らす」が ON なので、マナーモード中も音声が鳴ります</li><li>その代わり、YouTube などの音楽は止まります</li><li>音量はiPhone本体の音量ボタンでも調整してください</li></ul><button class="btn pri newsOk" id="newsOk">OK</button>`
+    : `<b>🔕 マナーモードを解除してください</b><ul><li>iPhone がマナーモード（消音）のままだと、音声案内は鳴りません</li><li>本体横のスイッチ／アクションボタンで解除するか、コントロールセンターで🔔にしてください</li><li>音量はiPhone本体の音量ボタンでも調整してください</li><li>マナーモードのままでも鳴らしたいときは、設定の「マナーモードでも鳴らす」を ON に（音楽は止まります）</li></ul><button class="btn pri newsOk" id="newsOk">OK</button>`;
+  el.classList.remove('hide', 'out');
   $('newsOk').onclick = close;
 }
-showNews();
+showNews(true);
 async function checkUpdate() {
   try {
     const t = await (await fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'})).text();
