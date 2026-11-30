@@ -603,8 +603,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 56;
-const APP_NEWS = ['起動時、このお知らせの次に「マナーモードを解除しないと音声が鳴りません」の案内を表示', 'コンビニを、ボタンを押さなくても地図上で目立つ青い🏪マークで表示（ある程度拡大したとき）'];
+const APP_VER = 57;
+const APP_NEWS = ['検索：名前の合い方と距離で並べるように（「金山駅」で遠くの地名「金山」より名古屋の金山駅が上に）', '「〇〇駅」の検索で、駅そのものも探すように', 'SA・PA一覧を速く：高速道路の区間だけを聞き、3つ同時に問い合わせ。一度調べた場所は端末に保存して次からすぐ表示', '起動時、お知らせの次に「マナーモードを解除しないと音声が鳴りません」の案内'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1159,7 +1159,7 @@ $('recenter').onclick = () => setFollow(true);
 let items = [], sugT, sugSeq = 0, destPin = null, place = null;
 const center = () => me || map.getCenter().toArray();
 function row(i, x) {
-  const ic = {gsi: ['gsi', '住所'], fav: ['fav', '★'], rec: ['rec', '🕘'], hot: ['fav', '🔥'], ll: ['gsi', '📍']}[x.src] || ['', '施設'];
+  const ic = {gsi: ['gsi', '住所'], fav: ['fav', '★'], rec: ['rec', '🕘'], hot: ['fav', '🔥'], ll: ['gsi', '📍']}[x.src] || (x.station ? ['', '駅'] : ['', '施設']);
   return `<button class="res" data-i="${i}"><span class="ic ${ic[0]}">${ic[1]}</span>
     <div><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div><span class="km">${me ? esc(fmtDist(hav(me, x.p))) : ''}</span></button>`;
 }
@@ -1346,7 +1346,13 @@ async function suggest(q0) {
   let gsi = [], poi = [], done = 0;
   const render = () => {
     if (seq !== sugSeq) return;
-    const api = [...gsi, ...poi.filter(x => !gsi.some(g => hav(g.p, x.p) < 60))].filter(x => !local.some(l => hav(l.p, x.p) < 60));
+    // 名前の合い方（完全一致＞前方一致＞含む＞一部だけ）と距離を合わせて並べる。遠い同名より、近くの「〇〇駅東口」などが上に
+    const fq = foldQ(q), fq0 = foldQ(q.replace(/駅$/, ''));
+    const tier = x => { const n = foldQ(x.name), last = foldQ(String(x.name).split(/\s+/).pop()), nm = x.src === 'gsi' ? last : n;
+      return nm === fq || (x.station && fq0 && nm.replace(/駅$/, '') === fq0) ? 0 : nm.startsWith(fq) ? 1 : n.includes(fq) ? 2 : 3; };
+    const score = x => tier(x) + Math.min(hav(c, x.p) / 200000, 2);
+    const all = [...gsi, ...poi.filter(x => !gsi.some(g => hav(g.p, x.p) < 60))].filter(x => !local.some(l => hav(l.p, x.p) < 60));
+    const api = all.map(x => [score(x), x]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
     items = [...local, ...api];
     const tail = done < 2 ? '<div class="hint">検索中…</div>' : items.length ? '' : '<div class="hint">見つかりませんでした</div>';
     showList(items.map((x, i) => row(i, x)).join('') + tail);
@@ -1361,16 +1367,22 @@ async function suggest(q0) {
     }).catch(() => {}).finally(() => { done++; render(); });
   // ② お店・施設（近い順）。お店は OpenStreetMap 本体から支店名を取って「ローソン 〇〇店」に。ひらがなだけならカタカナでも聞く
   const pvs = [q, ...vs.filter(v => v !== q && /[\u30a1-\u30f6]/.test(v))].slice(0, 2);
-  Promise.all(pvs.map(v => cachedJson(`https://photon.komoot.io/api/?q=${encodeURIComponent(v)}&limit=15&lat=${c[1].toFixed(3)}&lon=${c[0].toFixed(3)}&bbox=122,20,154,46`, ac.signal).catch(() => ({features: []}))))
+  const pUrl = (v, extra = '') => `https://photon.komoot.io/api/?q=${encodeURIComponent(v)}&limit=15&lat=${c[1].toFixed(3)}&lon=${c[0].toFixed(3)}&bbox=122,20,154,46` + extra;
+  const urls = pvs.map(v => [pUrl(v), false]);
+  // 「〇〇駅」：OpenStreetMap では駅の名前が「〇〇」だけのことが多いので、駅に絞って「〇〇」でも探す
+  const sb = q.replace(/\s*駅$/, '');
+  if (sb !== q && sb.length >= 1) urls.push([pUrl(sb, '&osm_tag=railway'), true]);
+  Promise.all(urls.map(([u, st]) => cachedJson(u, ac.signal).then(j => { if (st && j && j.features) j.features.forEach(f => f._st = 1); return j; }).catch(() => ({features: []}))))
   .then(js => ({features: js.flatMap(j => (j && j.features) || [])})).then(async j => {
     if (seq !== sugSeq) return;
     poi = j.features.map(f => {
       const pr = f.properties;
       const name = pr.name || [pr.street, pr.housenumber].filter(Boolean).join(' ');
       const sub = [pr.state, pr.city || pr.county, pr.district || pr.locality].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' ');
-      return {p: f.geometry.coordinates, name, sub, src: 'poi', osm: pr.osm_id ? {type: {N: 'node', W: 'way', R: 'relation'}[pr.osm_type], id: pr.osm_id} : null,
+      const station = !!f._st || pr.osm_value === 'station' || pr.osm_value === 'halt';
+      return {p: f.geometry.coordinates, name: station && name && !/駅$/.test(name) && /[\u3040-\u9fff]$/.test(name) ? name + '駅' : name, sub, src: 'poi', station, osm: pr.osm_id ? {type: {N: 'node', W: 'way', R: 'relation'}[pr.osm_type], id: pr.osm_id} : null,
         isPoi: /^(shop|amenity|tourism|leisure)$/.test(pr.osm_key || '')};
-    }).filter(x => x.name).filter((x, i, a) => a.findIndex(y => y.name === x.name && hav(y.p, x.p) < 30) === i).sort((a, b) => hav(c, a.p) - hav(c, b.p)).slice(0, 15);
+    }).filter(x => x.name).filter((x, i, a) => a.findIndex(y => y.name === x.name && hav(y.p, x.p) < 30) === i).sort((a, b) => hav(c, a.p) - hav(c, b.p)).slice(0, 25);
     done++; render();
     if (await addBranches(poi.filter(x => x.isPoi))) render();
   }).catch(() => { done++; render(); });
@@ -2079,30 +2091,71 @@ async function overpass(q, get = false) {
   try { const j = await Promise.any(OV.map(one)); acs.forEach(a => a.abort()); return j; }
   catch (e) { ovErr = (e.errors || [e]).map(x => x.message).join(' / '); throw new Error('overpass'); }
 }
+// Overpass の結果を、約5km四方のマスごとに端末へ保存（14日間）。同じ道をもう一度調べるときは通信しない
+const OVC_DAYS = 14, OVC_MAX = 800, CELL = 0.05;
+let ovc = store.get('ovc', {});
+function ovcGet(k) { const v = ovc[k]; return v && Date.now() - v.t < OVC_DAYS * 864e5 ? v.e : null; }
+function ovcPut(k, e) {
+  ovc[k] = {t: Date.now(), e};
+  const ks = Object.keys(ovc);
+  if (ks.length > OVC_MAX) ks.sort((x, y) => ovc[x].t - ovc[y].t).slice(0, ks.length - OVC_MAX).forEach(x => delete ovc[x]);
+  try { store.set('ovc', ovc); } catch (e2) { ovc = {}; }
+}
+const cellOf = c => Math.floor(c[1] / CELL) + '_' + Math.floor(c[0] / CELL);
+function cellBox(k, pad = 0.004) { const [y, x] = k.split('_').map(Number); return `(${(y * CELL - pad).toFixed(4)},${(x * CELL - pad).toFixed(4)},${((y + 1) * CELL + pad).toFixed(4)},${((x + 1) * CELL + pad).toFixed(4)})`; }
+// マスの一覧を Overpass に聞く（25マスずつ、最大3つ同時）。返り値：マス→要素
+async function ovCells(cells, kind) {
+  const out = new Map(), need = [];
+  for (const k of cells) { const c = ovcGet(kind + k); if (c) out.set(k, c); else need.push(k); }
+  const stmt = kind === 'a' ? bb => `nwr["highway"~"^(services|rest_area)$"]${bb};node["highway"="speed_camera"]${bb};` : bb => `node["highway"="speed_camera"]${bb};`;
+  const chunks = []; for (let i = 0; i < need.length; i += 25) chunks.push(need.slice(i, i + 25));
+  let fail = null;
+  const run = async ch => {
+    const j = await overpass(`[out:json][timeout:25];(${ch.map(k => stmt(cellBox(k))).join('')});out center tags;`, true);
+    const per = new Map(ch.map(k => [k, []]));
+    for (const el of j.elements) {
+      const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if (lat == null) continue;
+      const t = el.tags || {}, e = {id: el.type[0] + el.id, lat, lon, tags: {highway: t.highway, name: t.name, 'name:ja': t['name:ja']}};
+      // 余白で隣のマスに入ったものも、近いマス全部に入れておく
+      for (const k of ch) { const [y, x] = k.split('_').map(Number); if (lat >= y * CELL - .004 && lat <= (y + 1) * CELL + .004 && lon >= x * CELL - .004 && lon <= (x + 1) * CELL + .004) per.get(k).push(e); }
+    }
+    per.forEach((e, k) => { ovcPut(kind + k, e); out.set(k, e); });
+  };
+  const q = chunks.slice();
+  await Promise.all([0, 1, 2].map(async () => { while (q.length) { const ch = q.shift(); try { await run(ch); } catch (e) { fail = e; } } }));
+  if (fail && !out.size) throw fail;
+  return {out, cached: cells.length - need.length, miss: need.length, partial: !!fail};
+}
 async function enrichSapa(rt, tryNo = 0) {
-  // ルート全体を約12kmごとの四角い範囲に区切り、その範囲の SA・PA をまとめて聞く（軽い検索なので時間切れになりにくい）
-  const boxes = []; let b = null, startD = 0;
+  // ルートを約300mごとに見て、通るマス（約5km四方）を集める。SA・PA は高速道路を走る区間のマスだけ聞く（軽くて速い）
+  const t0 = Date.now();
+  const hwAt = along => { let m = null; for (const x of rt.mans) { if (x.at <= along + 1) m = x; else break; } return !!(m && (m.hw || m.toll)); };
+  const hasHw0 = rt.mans.some(m => m.hw || m.toll);
+  const hwCells = new Set(), allCells = new Set(); let lastD = -1e9;
   for (let i = 0; i < rt.coords.length; i++) {
-    const [lon, lat] = rt.coords[i];
-    if (!b) { b = [lat, lon, lat, lon]; startD = rt.cum[i]; }
-    b = [Math.min(b[0], lat), Math.min(b[1], lon), Math.max(b[2], lat), Math.max(b[3], lon)];
-    if (rt.cum[i] - startD > 12000 || i === rt.coords.length - 1) { boxes.push(b); b = null; }
+    if (rt.cum[i] - lastD < 300 && i !== rt.coords.length - 1) continue;
+    lastD = rt.cum[i];
+    const k = cellOf(rt.coords[i]); allCells.add(k);
+    if (!hasHw0 || hwAt(rt.cum[i]) || hwAt(rt.cum[i] + 2000) || hwAt(rt.cum[i] - 2000)) hwCells.add(k);
   }
-  const pad = 0.004;   // 約400m 広げる
-  const parts = boxes.map(x => { const bb = `(${(x[0] - pad).toFixed(4)},${(x[1] - pad).toFixed(4)},${(x[2] + pad).toFixed(4)},${(x[3] + pad).toFixed(4)})`;
-    return `nwr["highway"~"^(services|rest_area)$"]${bb};node["highway"="speed_camera"]${bb};`; });
-  if (!tryNo) logLine(`SA・PA検索：開始（${boxes.length}範囲）`);
+  if (!tryNo) logLine(`SA・PA検索：開始（高速 ${hwCells.size}マス／全体 ${allCells.size}マス）`);
   const els = new Map();
   try {
-    for (let k = 0; k < parts.length; k += 15) {     // 長いルートは15範囲ずつ
-      const j = await overpass(`[out:json][timeout:25];(${parts.slice(k, k + 15).join('')});out center tags;`, true);
-      j.elements.forEach(el => els.set(el.type + el.id, el));
-    }
+    const r = await ovCells([...hwCells], 'a');
+    r.out.forEach(list => list.forEach(e => els.set(e.id, e)));
+    logLine(`SA・PA検索：${((Date.now() - t0) / 1000).toFixed(1)}秒（保存済み ${r.cached}・新規 ${r.miss}マス${r.partial ? '・一部失敗' : ''}）`);
   } catch (e) {
     logLine('SA・PA検索：失敗（' + ovErr + '）' + (tryNo < 2 ? '・8秒後にもう一度' : ''));
     if (tryNo < 2) setTimeout(() => { if (route === rt || routes.includes(rt)) enrichSapa(rt, tryNo + 1); }, 8000);
     return;
   }
+  // 一般道のオービスは、SA・PA の一覧を出したあとで別に聞く（一覧を待たせない）
+  const rest = [...allCells].filter(k => !hwCells.has(k));
+  if (rest.length) ovCells(rest, 'c').then(r => {
+    if (route !== rt && !routes.includes(rt)) return;
+    r.out.forEach(list => list.forEach(e => els.set(e.id, e)));
+    camsFrom(); 
+  }).catch(() => {});
   if (route !== rt && !routes.includes(rt)) return;
   const hasHw = rt.mans.some(m => m.hw || m.toll);
   // その地点を含む区間が「高速の本線」か（出口・入口のランプの区間は除く）
@@ -2133,15 +2186,18 @@ async function enrichSapa(rt, tryNo = 0) {
     }
   };
   // オービス：ルートから 40m 以内のもの（向きの情報は無いことが多いので、反対車線用も含む）
-  const cams = [];
-  for (const el of els.values()) {
-    if ((el.tags || {}).highway !== 'speed_camera' || el.lat == null) continue;
-    const s2 = snapOn(rt, [el.lon, el.lat]);
-    if (s2.dist <= 40 && !cams.some(c => Math.abs(c.at - s2.along) < 150)) cams.push({at: s2.along, p: [el.lon, el.lat]});
+  function camsFrom() {
+    const cams = [];
+    for (const el of els.values()) {
+      if ((el.tags || {}).highway !== 'speed_camera' || el.lat == null) continue;
+      const s2 = snapOn(rt, [el.lon, el.lat]);
+      if (s2.dist <= 40 && !cams.some(c => Math.abs(c.at - s2.along) < 150)) cams.push({at: s2.along, p: [el.lon, el.lat]});
+    }
+    rt.cams = cams.sort((a, b) => a.at - b.at);
+    logLine(`オービス：ルート沿い ${rt.cams.length}か所`);
+    if (route === rt) renderCams();
   }
-  rt.cams = cams.sort((a, b) => a.at - b.at);
-  logLine(`オービス：ルート沿い ${rt.cams.length}か所`);
-  if (route === rt) renderCams();
+  camsFrom();
   const ML0 = rt.mainline && rt.mainline.length ? rt.mainline : null;
   build(ML0);
   if (!ML0 && rt.mainReady) {
@@ -3097,7 +3153,7 @@ document.querySelector('.dels').onclick = e => {
     Object.keys(localStorage).filter(x => x.startsWith('car.')).forEach(x => localStorage.removeItem(x));
     toast('すべて初期化しました。読み込み直します', 2000); setTimeout(() => location.reload(), 1500); return;
   }
-  if (k === 'tiles') { try { caches.delete(TILE_CACHE); tileCache = null; tilePreFor = null; } catch (e) {} }
+  if (k === 'tiles') { try { caches.delete(TILE_CACHE); tileCache = null; tilePreFor = null; } catch (e) {} ovc = {}; store.set('ovc', ovc); }
   if (k === 'trail') { trail = []; trailSeg = null; trailSave(); }
   if (k === 'recent') { recent = []; store.set('recent', recent); }
   if (k === 'favs') { favs = []; store.set('favs', favs); }
