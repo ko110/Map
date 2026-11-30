@@ -603,8 +603,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 53;
-const APP_NEWS = ['夜モードでも昼と同じ情報（地名・施設名・学校や公園・路線番号・建物）が出るように：昼と同じ地図データを使い、夜は色だけ塗り替え', '路線番号（白い盾）は昼夜とも同じ見え方。施設名・地名は夜は明るい文字＋濃紺の縁取り', '幹線道路の名前が近づかないと出なかったのを修正', '地図の配色を適用したことを「案内の記録」に残すように'];
+const APP_VER = 54;
+const APP_NEWS = ['検索：全角・半角、空白、ひらがな/カタカナ、「3丁目/三丁目」のゆれを吸収', '検索欄に「緯度, 経度」や Googleマップの URL（@ / q= / !3d!4d）を貼ると、そのまま地点を表示', '入力中の候補を少し速く（0.28秒）。古い検索の結果で上書きされないように', '「よく行くスポット」（回数の多い順）と「最近」を検索欄の上に。打った文字に合う履歴も候補の先頭に'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1101,7 +1101,8 @@ $('recenter').onclick = () => setFollow(true);
 let items = [], sugT, sugSeq = 0, destPin = null, place = null;
 const center = () => me || map.getCenter().toArray();
 function row(i, x) {
-  return `<button class="res" data-i="${i}"><span class="ic ${x.src === 'gsi' ? 'gsi' : x.src === 'fav' ? 'fav' : x.src === 'rec' ? 'rec' : ''}">${x.src === 'gsi' ? '住所' : x.src === 'fav' ? '★' : x.src === 'rec' ? '🕘' : '施設'}</span>
+  const ic = {gsi: ['gsi', '住所'], fav: ['fav', '★'], rec: ['rec', '🕘'], hot: ['fav', '🔥'], ll: ['gsi', '📍']}[x.src] || ['', '施設'];
+  return `<button class="res" data-i="${i}"><span class="ic ${ic[0]}">${ic[1]}</span>
     <div><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div><span class="km">${me ? esc(fmtDist(hav(me, x.p))) : ''}</span></button>`;
 }
 function showList(html) { $('results').innerHTML = html; $('results').classList.toggle('hide', !html); document.body.classList.toggle('reson', !!html); }
@@ -1115,10 +1116,21 @@ function agoText(t) {
   const m = Math.round((Date.now() - t) / 60000);
   return m < 1 ? 'たった今' : m < 60 ? `${m}分前` : m < 1440 ? `${Math.round(m / 60)}時間前` : `${Math.round(m / 1440)}日前`;
 }
+// 履歴：場所名・緯度経度・利用回数（n）・最終日時（t）。選んでから10分以内に案内しても1回と数える
 function addRecent(x) {
   if (!x || !x.p) return;
-  recent = [{name: x.name, sub: x.sub || '', p: x.p}, ...recent.filter(r => !samePl(r, x))].slice(0, 15);
+  const old = recent.find(r => samePl(r, x)), now = Date.now();
+  const counted = old && old.c && now - old.c < 600000;
+  const v = {name: x.name || (old && old.name) || '地点', sub: x.sub || (old && old.sub) || '', p: x.p,
+    n: ((old && old.n) || (old ? 1 : 0)) + (counted ? 0 : 1), t: now, c: counted ? old.c : now};
+  recent = [v, ...recent.filter(r => !samePl(r, x))].slice(0, 50);
   store.set('recent', recent);
+}
+// よく行く（2回以上・回数の多い順）と最近（新しい順）に分ける
+function hotRecent() {
+  const hot = recent.filter(r => (r.n || 1) >= 2).sort((a, b) => (b.n || 1) - (a.n || 1) || (b.t || 0) - (a.t || 0)).slice(0, 5);
+  const rec = recent.filter(r => !hot.includes(r)).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 10);
+  return {hot, rec};
 }
 function saveParked(p, auto) {
   parked = {p, t: Date.now()}; store.set('parked', parked);
@@ -1131,22 +1143,123 @@ function showFavs() {
     <button data-q="work"><i>🏢</i><span>職場<small>${esc(homes.work ? homes.work.name : '未登録')}</small></span></button>
     <button data-q="park"><i>🅿️</i><span>ここに駐車<small>今の場所を記録</small></span></button>
     <button data-q="car"><i>🚗</i><span>駐車位置<small>${parked ? agoText(parked.t) + 'に記録' : '未記録'}</small></span></button></div>`;
+  const {hot, rec} = hotRecent();
+  const subOf = r => [r.sub, (r.n || 1) >= 2 ? (r.n + '回') : '', r.t ? agoText(r.t) : ''].filter(Boolean).join('・');
+  if (hot.length) h += '<div class="sec-h">よく行くスポット</div>' + hot.map(r => add({...r, sub: subOf(r)}, 'hot')).join('');
   if (favs.length) h += '<div class="sec-h">お気に入り</div>' + favs.map(f => add(f, 'fav')).join('');
-  if (recent.length) h += '<div class="sec-h">最近<button data-clear="1">履歴を消す</button></div>' + recent.map(r => add(r, 'rec')).join('');
+  if (rec.length) h += '<div class="sec-h">最近<button data-clear="1">履歴を消す</button></div>' + rec.map(r => add({...r, sub: subOf(r)}, 'rec')).join('');
   showList(h);
 }
-$('q').addEventListener('focus', () => { if ($('q').value.trim().length < 2) showFavs(); });
+$('q').addEventListener('focus', () => { const q = normQ($('q').value); if (q.length < 2) showFavs(); else if (!$('results').innerHTML) suggest(q); });
 $('q').addEventListener('input', e => {
   $('clearQ').classList.toggle('hide', !$('q').value);
   if (e.isComposing) return;
   clearTimeout(sugT);
-  const q = $('q').value.trim();
-  if (q.length < 2) { if (!q) showFavs(); else showList(''); return; }
-  sugT = setTimeout(() => suggest(q), 400);
+  const q = normQ($('q').value);
+  if (q.length < 2) { sugSeq++; if (!q) showFavs(); else showList(localRows(q)); return; }
+  const ll = parseLL(q);
+  if (ll) { sugSeq++; showLL(ll); return; }                   // 座標・地図URL は通信しないで、すぐ候補に
+  if (/^https?:\/\//i.test(q)) { sugSeq++; showList('<div class="hint">' + esc(llHelp(q)) + '</div>'); return; }
+  sugT = setTimeout(() => suggest(q), 280);                  // 打ち終わって 0.28 秒で検索（打つたびには通信しない）
 });
 $('q').addEventListener('compositionend', () => $('q').dispatchEvent(new Event('input')));
 $('clearQ').onclick = () => { $('q').value = ''; $('clearQ').classList.add('hide'); showList(''); $('q').focus(); };
-$('f').onsubmit = e => { e.preventDefault(); clearTimeout(sugT); const q = $('q').value.trim(); if (q) suggest(q); $('q').blur(); };
+$('f').onsubmit = e => {
+  e.preventDefault(); clearTimeout(sugT);
+  const q = normQ($('q').value);
+  if (!q) return;
+  const ll = parseLL(q);
+  if (ll) { goLL(ll); return; }                               // 座標・地図URL → そのままピン（目的地の画面）
+  if (/^https?:\/\//i.test(q)) { sugSeq++; showList('<div class="hint">' + esc(llHelp(q)) + '</div>'); toast(llHelp(q), 5000); return; }
+  suggest(q); $('q').blur();
+};
+
+// ===== 検索文字の整え（全角・半角／空白／ひらがな・カタカナ／数字のゆれ） =====
+const normQ = t => String(t || '').normalize('NFKC').replace(/[\u3000\s]+/g, ' ').replace(/[‐－―−ｰ]/g, '-').trim();
+const toKata = t => t.replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
+const toHira = t => t.replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+// 比べるとき用：ひらがなに寄せ、小文字、空白・記号を除く
+const foldQ = t => toHira(normQ(t).toLowerCase()).replace(/[\s\-・ー_.,、。()（）「」]/g, '');
+const KNUM = '〇一二三四五六七八九';
+function kanjiNum(n) {   // 1〜99 → 一〜九十九
+  n = +n; if (!(n > 0 && n < 100)) return null;
+  const t = Math.floor(n / 10), o = n % 10;
+  return (t ? (t > 1 ? KNUM[t] : '') + '十' : '') + (o ? KNUM[o] : '');
+}
+function arabNum(k) {    // 一〜九十九 → 数字
+  const m = k.match(/^([二三四五六七八九]?)(十?)([一二三四五六七八九]?)$/); if (!m || (!m[1] && !m[2] && !m[3])) return null;
+  if (!m[2]) return m[1] && m[3] ? null : KNUM.indexOf(m[1] || m[3]);
+  return (m[2] ? (m[1] ? KNUM.indexOf(m[1]) : 1) * 10 : 0) + (m[3] ? KNUM.indexOf(m[3]) : 0);
+}
+// 問い合わせる文字のゆれ違い：「3丁目」⇔「三丁目」、ひらがなだけ → カタカナも
+function qVariants(q) {
+  const v = [q];
+  const k1 = q.replace(/(\d{1,2})(?=丁目|番町|条|線)/g, (m, d) => kanjiNum(d) || m);
+  const k2 = q.replace(/([一二三四五六七八九十]{1,3})(?=丁目|番町|条)/g, (m, d) => { const n = arabNum(d); return n ? String(n) : m; });
+  [k1, k2].forEach(x => { if (x !== q && !v.includes(x)) v.push(x); });
+  if (/^[\u3041-\u3096ー\s]+$/.test(q) && q.length >= 2) v.push(toKata(q));
+  return v.slice(0, 3);
+}
+// 履歴・お気に入り・自宅などから、打った文字に合うものを上に
+function localMatch(q) {
+  const f = foldQ(q); if (!f) return [];
+  const out = [], add = (x, src) => { if (x && x.p && foldQ(x.name + (x.sub || '')).includes(f) && !out.some(o => samePl(o, x))) out.push({...x, src}); };
+  hotRecent().hot.forEach(r => add(r, 'hot')); favs.forEach(x => add(x, 'fav')); recent.forEach(r => add(r, 'rec'));
+  if (homes.home) add({...homes.home, name: '自宅：' + homes.home.name}, 'fav'); if (homes.work) add({...homes.work, name: '職場：' + homes.work.name}, 'fav');
+  return out.slice(0, 4);
+}
+function localRows(q) { items = localMatch(q); return items.map((x, i) => row(i, x)).join(''); }
+
+// ===== 座標・Googleマップの URL の貼り付け =====
+const inJp = (la, lo) => la > 20 && la < 46.5 && lo > 122 && lo < 154.5;
+function okLL(a, b) {
+  a = +a; b = +b;
+  if (!isFinite(a) || !isFinite(b)) return null;
+  if (Math.abs(a) <= 90 && Math.abs(b) <= 180 && !(inJp(b, a) && !inJp(a, b))) return [b, a];   // 緯度, 経度
+  if (Math.abs(b) <= 90 && Math.abs(a) <= 180) return [a, b];                                    // 経度, 緯度 の順で貼られたとき
+  return null;
+}
+function dmsVal(d, m, sec, h) { let v = +d + (+m || 0) / 60 + (+sec || 0) / 3600; if (/[SWＳＷ南西]/i.test(h || '')) v = -v; return v; }
+function parseLL(raw) {
+  let t = normQ(raw); if (!t) return null;
+  try { t = decodeURIComponent(t.replace(/\+/g, ' ')); } catch (e) {}
+  const N = '(-?\\d{1,3}(?:\\.\\d+)?)';
+  let m, name = '';
+  if (/^https?:\/\//i.test(t) || /google\.|goo\.gl/i.test(t)) {
+    const pm = t.match(/\/place\/([^\/@?]+)/); if (pm) name = pm[1].replace(/\+/g, ' ').trim();
+    const qm = t.match(/[?&](?:q|query)=([^&]+)/);
+    // 優先順：!3d!4d（ピンの位置）→ q= / query= / ll= / destination= / center= → @（画面の中心）
+    if ((m = t.match(new RegExp('!3d' + N + '!4d' + N)))) return withName(okLL(m[1], m[2]), name);
+    for (const k of ['q', 'query', 'll', 'sll', 'destination', 'daddr', 'center', 'viewpoint']) {
+      if ((m = t.match(new RegExp('[?&]' + k + '=(?:loc:)?' + N + '\\s*,\\s*' + N)))) return withName(okLL(m[1], m[2]), name);
+    }
+    if ((m = t.match(new RegExp('@' + N + ',' + N)))) return withName(okLL(m[1], m[2]), name || (qm ? qm[1].trim() : ''));
+    return null;
+  }
+  // 「34.77, 137.39」「34.77 137.39」「北緯34.77 東経137.39」「N34.77 E137.39」
+  if ((m = t.match(new RegExp('^\\(?\\s*(?:北緯|N)?\\s*' + N + '\\s*[°度]?\\s*[,、/ ]\\s*(?:東経|E)?\\s*' + N + '\\s*[°度]?\\s*\\)?$', 'i')))) {
+    if (!/\./.test(m[1] + m[2]) && !/北緯|N/i.test(t)) return null;   // 「1 2」のような普通の数字は座標とみなさない
+    return okLL(m[1], m[2]);
+  }
+  // 度分秒：34°46'12"N 137°23'24"E
+  const D = '(\\d{1,3})[°度]\\s*(\\d{1,2})?[\'′分]?\\s*(\\d{1,2}(?:\\.\\d+)?)?["″秒]?\\s*([NSEW北南東西]?)';
+  if ((m = t.match(new RegExp('^(?:北緯)?' + D + '[\\s,、]+(?:東経)?' + D + '$', 'i')))) return okLL(dmsVal(m[1], m[2], m[3], m[4]), dmsVal(m[5], m[6], m[7], m[8]));
+  return null;
+}
+function withName(p, name) { if (p && name) p.name = name; return p; }
+function llHelp(q) {
+  if (/goo\.gl|maps\.app/i.test(q)) return 'この短縮URLには座標が入っていないため読み取れません。Googleマップで場所を開き、ピンを長押しして出る「34.12345, 137.12345」の数字をコピーして貼り付けてください';
+  return 'このURLからは座標を読み取れませんでした。地図のピンを長押しして出る「緯度, 経度」の数字、または住所・名前で検索してください';
+}
+const llItem = ll => ({p: [+ll[0].toFixed(6), +ll[1].toFixed(6)], name: ll.name || '指定した地点', sub: ll[1].toFixed(5) + ', ' + ll[0].toFixed(5), src: 'll'});
+function showLL(ll) { items = [llItem(ll)]; showList(row(0, items[0]) + '<div class="hint">座標を読み取りました。タップでこの地点を表示</div>'); }
+function goLL(ll) {
+  sugSeq++; const x = llItem(ll);
+  showList(''); $('q').blur();
+  if (pickFrom) { pickMode(false); setOrigin(x); planRoute(dest); return; }
+  addRecent(x); showPlace(x);
+}
+$('q').addEventListener('paste', () => setTimeout(() => { const ll = parseLL($('q').value); if (ll) goLL(ll); }, 0));   // 貼り付けたら、そのままピンに
 
 // よくある略し方 → 正式名（お店の検索は正式名でないとヒットしにくいため）
 const ALIAS = [
@@ -1156,30 +1269,50 @@ const ALIAS = [
   [/ロイホ/g, 'ロイヤルホスト'], [/ガソスタ/g, 'ガソリンスタンド'], [/コメダ(?!珈琲)/g, 'コメダ珈琲'], [/ミニスト(?!ップ)/g, 'ミニストップ'],
 ];
 const expand = q => ALIAS.reduce((t, [re, to]) => t.replace(re, to), q);
+let sugAc = null;
+const sugCache = new Map();   // 同じ文字の検索は 3 分間は通信しない
+async function cachedJson(url, signal) {
+  const h = sugCache.get(url);
+  if (h && Date.now() - h.t < 180000) return h.j;
+  const j = await (await fetch(url, {signal})).json();
+  sugCache.set(url, {t: Date.now(), j}); if (sugCache.size > 80) sugCache.delete(sugCache.keys().next().value);
+  return j;
+}
 async function suggest(q0) {
-  const q = expand(q0);
+  const q = expand(normQ(q0));
   const seq = ++sugSeq, c = center();
+  if (sugAc) sugAc.abort();                 // 前の検索の通信は打ち切る（古い結果で上書きしない）
+  const ac = sugAc = new AbortController();
+  const local = localMatch(q0);
+  const vs = qVariants(q);
   let gsi = [], poi = [], done = 0;
   const render = () => {
     if (seq !== sugSeq) return;
-    items = [...gsi, ...poi.filter(x => !gsi.some(g => hav(g.p, x.p) < 60))];
+    const api = [...gsi, ...poi.filter(x => !gsi.some(g => hav(g.p, x.p) < 60))].filter(x => !local.some(l => hav(l.p, x.p) < 60));
+    items = [...local, ...api];
     const tail = done < 2 ? '<div class="hint">検索中…</div>' : items.length ? '' : '<div class="hint">見つかりませんでした</div>';
     showList(items.map((x, i) => row(i, x)).join('') + tail);
   };
-  // ① 国土地理院 住所検索（優先）
-  fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(q)).then(r => r.json()).then(j => {
-    gsi = (j || []).slice(0, 8).map(f => ({p: f.geometry.coordinates, name: f.properties.title, sub: '国土地理院 住所・地名', src: 'gsi'}))
-      .sort((a, b) => hav(c, a.p) - hav(c, b.p));
-  }).catch(() => {}).finally(() => { done++; render(); });
-  // ② お店・施設（近い順）。お店は OpenStreetMap 本体から支店名を取って「ローソン 〇〇店」に
-  fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=15&lat=${c[1]}&lon=${c[0]}&bbox=122,20,154,46`).then(r => r.json()).then(async j => {
+  if (local.length) render();
+  // ① 国土地理院 住所検索（優先）。「3丁目」「三丁目」などは両方で聞く
+  Promise.all(vs.filter(v => v === q || !/^[\u30a1-\u30f6ー\s]+$/.test(v)).slice(0, 2).map(v => cachedJson('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(v), ac.signal).catch(() => [])))
+    .then(js => {
+      const all = [];
+      js.forEach(j => (j || []).slice(0, 8).forEach(f => { const x = {p: f.geometry.coordinates, name: f.properties.title, sub: '国土地理院 住所・地名', src: 'gsi'}; if (!all.some(a => a.name === x.name && hav(a.p, x.p) < 60)) all.push(x); }));
+      gsi = all.sort((a, b) => hav(c, a.p) - hav(c, b.p)).slice(0, 8);
+    }).catch(() => {}).finally(() => { done++; render(); });
+  // ② お店・施設（近い順）。お店は OpenStreetMap 本体から支店名を取って「ローソン 〇〇店」に。ひらがなだけならカタカナでも聞く
+  const pvs = [q, ...vs.filter(v => v !== q && /[\u30a1-\u30f6]/.test(v))].slice(0, 2);
+  Promise.all(pvs.map(v => cachedJson(`https://photon.komoot.io/api/?q=${encodeURIComponent(v)}&limit=15&lat=${c[1].toFixed(3)}&lon=${c[0].toFixed(3)}&bbox=122,20,154,46`, ac.signal).catch(() => ({features: []}))))
+  .then(js => ({features: js.flatMap(j => (j && j.features) || [])})).then(async j => {
+    if (seq !== sugSeq) return;
     poi = j.features.map(f => {
       const pr = f.properties;
       const name = pr.name || [pr.street, pr.housenumber].filter(Boolean).join(' ');
       const sub = [pr.state, pr.city || pr.county, pr.district || pr.locality].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' ');
       return {p: f.geometry.coordinates, name, sub, src: 'poi', osm: pr.osm_id ? {type: {N: 'node', W: 'way', R: 'relation'}[pr.osm_type], id: pr.osm_id} : null,
         isPoi: /^(shop|amenity|tourism|leisure)$/.test(pr.osm_key || '')};
-    }).filter(x => x.name).sort((a, b) => hav(c, a.p) - hav(c, b.p));
+    }).filter(x => x.name).filter((x, i, a) => a.findIndex(y => y.name === x.name && hav(y.p, x.p) < 30) === i).sort((a, b) => hav(c, a.p) - hav(c, b.p)).slice(0, 15);
     done++; render();
     if (await addBranches(poi.filter(x => x.isPoi))) render();
   }).catch(() => { done++; render(); });
@@ -1213,9 +1346,12 @@ $('results').onclick = e => {
     showPlace(x); return;
   }
   const b = e.target.closest('[data-i]'); if (!b) return;
-  const x = items[+b.dataset.i];
-  showList(''); $('q').blur();
+  const x0 = items[+b.dataset.i];
+  if (!x0) return;
+  const x = {...x0}; if (x.src === 'hot' || x.src === 'rec') { const r = recent.find(r => samePl(r, x)); if (r) x.sub = r.sub; }
+  showList(''); $('q').blur(); sugSeq++;
   if (pickFrom) { pickMode(false); setOrigin(x); planRoute(dest); return; }   // 出発地を選んでいるとき
+  addRecent(x);                                // 選んだ場所を履歴に（回数・日時）
   showPlace(x);
 };
 map.on('click', () => showList(''));
