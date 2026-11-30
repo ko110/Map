@@ -229,6 +229,7 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 #endBtn{flex:none;height:52px;padding:0 22px;border-radius:26px;background:var(--hot);color:#fff;font-weight:800;touch-action:manipulation;position:relative;z-index:1}
 #speedBtn{font-weight:900;font-size:16px;color:var(--acc)}
 #spdPanel{position:fixed;z-index:30;right:12px;bottom:calc(var(--navbar,96px) + 12px);width:260px;background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:10px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#spdPanel .pz{grid-column:1/-1;background:var(--warn);color:#111}
 #spdPanel button{height:46px;border-radius:12px;background:var(--card2);color:var(--ink);font-weight:900;font-size:16px}
 #spdPanel button.on{background:var(--blue);color:#fff}
 #setPanel{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.35);display:grid;place-items:center;padding:16px}
@@ -261,16 +262,47 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 .colors{display:flex;flex-wrap:wrap;gap:10px}
 .colors button{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
 .colors button.on{box-shadow:0 0 0 3px var(--blue)}
+#setPanel input[type=range]{margin:4px 0 2px}
+.dels{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.dels .btn{height:40px;font-size:13px}
+.dels .warnb{grid-column:1/-1;color:#ef4444}
+body.bsz-s #banner{zoom:.86}
+body.bsz-l #banner{zoom:1.15}
+#bkBox{margin-top:8px}
+#bkText{width:100%;height:90px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font-size:11px;padding:8px;box-sizing:border-box;font-family:ui-monospace,monospace}
+#bkApply{width:100%;height:40px;margin-top:6px}
+.accB{position:absolute;top:-6px;right:-8px;min-width:30px;padding:1px 5px;border-radius:9px;font-size:10px;font-weight:900;color:#fff;background:#10b981;box-shadow:0 1px 3px rgba(0,0,0,.35);line-height:15px;text-align:center;pointer-events:none}
+.accB.mid{background:#f59e0b}.accB.bad{background:#ef4444}
+#locBtn{overflow:visible}
 #gZero{width:100%;height:40px;margin-top:8px;font-size:13px}
 #gBox{position:fixed;z-index:15;right:76px;bottom:calc(var(--bot) + 12px);width:78px;height:78px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center}
 body.nav #gBox{right:154px;bottom:calc(var(--navbar,96px) + 3px)}
-body.sheeton #gBox{display:none}   /* 場所・ルートの画面を開いている間は隠す */
+body.sheeton #gBox,body.demo #gBox,body.demo #poiBar,body.demo #spBox{display:none}   /* 場所・ルートの画面を開いている間は隠す */
 #gBox svg{position:absolute;inset:6px;width:66px;height:66px}
 #gBox .g0{fill:none;stroke:var(--line);stroke-width:2.5}
 #gBox .g1{fill:none;stroke:var(--line);stroke-width:1;opacity:.8}
 #gDot{fill:#ef4444;stroke:#fff;stroke-width:2}
 #gBox b{position:absolute;bottom:4px;font-size:11px;font-weight:900;color:var(--ink);background:var(--card);border-radius:6px;padding:0 4px;font-variant-numeric:tabular-nums}
 .camPin{width:24px;height:24px;border-radius:6px;background:#111;color:#fff;display:grid;place-items:center;font-size:13px;border:2px solid #facc15;box-shadow:0 2px 5px rgba(0,0,0,.4)}
+#sigPill{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:6px 12px;border-radius:14px;background:var(--card);color:var(--ink);box-shadow:var(--shadow);font-weight:900;font-size:16px}
+#sigPill.stop{background:#dc2626;color:#fff}
+#sigPill i{font-style:normal;font-size:20px}
+#addrPill{position:fixed;z-index:14;left:10px;top:calc(var(--top) + 116px);max-width:calc(100% - 90px);padding:4px 10px;border-radius:12px;background:var(--card);color:var(--ink);box-shadow:var(--shadow);font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.92}
+body.nav #addrPill,body.sheeton #addrPill,body.reson #addrPill{display:none}
+#nRoad .addr{color:var(--sub);font-weight:600}
+#sumCard{position:fixed;inset:0;z-index:46;background:rgba(0,0,0,.4);display:grid;place-items:center;padding:16px}
+.sumc{width:min(360px,100%);background:var(--card);color:var(--ink);border-radius:22px;box-shadow:var(--shadow);padding:18px}
+.sumh b{display:block;font-size:20px}.sumh small{color:var(--sub);font-size:13px}
+.sumg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.sumg div{background:var(--card2);border-radius:14px;padding:10px 12px}
+.sumg small{display:block;color:var(--sub);font-size:12px;font-weight:700}
+.sumg b{font-size:22px;font-variant-numeric:tabular-nums}
+#sumNames{margin:0 0 12px;font-size:12px;color:var(--sub);line-height:1.6}
+#sumOk{width:100%;height:46px}
+#demoBar{position:fixed;z-index:44;left:10px;right:10px;bottom:calc(var(--bot) + 12px);display:flex;align-items:center;gap:8px;background:var(--card);color:var(--ink);border-radius:16px;box-shadow:var(--shadow);padding:10px 12px}
+#demoBar span{flex:1;font-weight:800;font-size:14px}
+#demoBar button{height:38px;padding:0 14px;border-radius:12px;background:var(--card2);color:var(--ink);font-weight:800}
+#demoBar #demoNext{background:var(--blue);color:#fff}
 #volPanel{position:fixed;z-index:30;right:12px;bottom:calc(var(--navbar,96px) + 12px);width:260px;background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:12px;color:var(--ink)}
 #volPanel .vrow{display:flex;gap:6px;margin-bottom:10px}
 #volPanel .vrow button{flex:1;height:44px;border-radius:12px;background:var(--card2);color:var(--ink);font-weight:800;font-size:15px}
@@ -347,6 +379,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   body.nav #poiBar{left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);bottom:12px;flex-direction:row}
   body.nav #poiCard{left:calc(env(safe-area-inset-left) + min(340px,40vw) + 16px);right:auto;width:min(380px,40vw);bottom:70px}
   #poiBar{left:calc(env(safe-area-inset-left) + min(400px,46vw) + 18px);top:calc(var(--top) + 12px)}
+  #addrPill{top:calc(var(--top) + 70px)}
 }
 </style>
 </head>
@@ -412,6 +445,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <ul id="bList" class="hide"></ul>
   <span class="bmore" id="bMore">一覧</span>
 </div>
+<div id="sigPill" class="hide"></div>
 <div id="junc" class="hide">
   <div class="dia"><div id="jDia"></div><div id="jSign"></div></div>
   <div class="jf"><span id="jName"></span><span id="jDist"></span></div>
@@ -446,8 +480,12 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="seth"><b>設定</b><button id="setClose" aria-label="閉じる">✕</button></div>
   <div class="srow"><span>3D傾き<small>ON：普段は浅く、分岐の図のときだけ深く</small></span><label class="tg"><input type="checkbox" id="sTilt"><i></i></label></div>
   <div class="srow"><span>地図の向き</span><div class="seg" id="sNorth"><button data-v="head">進行方向</button><button data-v="north">北が上</button></div></div>
+  <div class="srow"><span>車種区分<small>ETC概算料金の計算に使います</small></span><div class="seg" id="sClass"><button data-v="kei">軽自動車</button><button data-v="std">普通車</button></div></div>
+  <div class="srow"><span>GPS の精度を表示<small>現在地ボタンの角に「±○m」</small></span><label class="tg"><input type="checkbox" id="sAcc"><i></i></label></div>
   <div class="srow"><span>画面を暗くしない<small>案内していないときも（バッテリーは減りやすくなります）</small></span><label class="tg"><input type="checkbox" id="sAwake"><i></i></label></div>
-  <div class="srow"><span>画面</span><div class="seg" id="sMode"><button data-v="day">昼</button><button data-v="night">夜</button></div></div>
+  <div class="srow"><span>画面<small id="sModeNote"></small></span><div class="seg" id="sMode"><button data-v="day">昼</button><button data-v="night">夜</button><button data-v="auto">自動</button></div></div>
+  <div class="srow"><span>緑の帯の文字</span><div class="seg" id="sBan"><button data-v="s">小</button><button data-v="m">中</button><button data-v="l">大</button></div></div>
+  <div class="srow"><span>交差点の自動拡大<small>一般道で曲がる交差点に近づいたとき</small></span><div class="seg" id="sTZ"><button data-v="0">オフ</button><button data-v="0.5">弱め</button><button data-v="0.8">標準</button></div></div>
   <div class="sh">車のアイコン</div>
   <div class="icons" id="sIcon"></div>
   <div class="sh">アイコンの色</div>
@@ -456,10 +494,45 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="seg wide" id="sG"><button data-v="off">OFF</button><button data-v="sensor">センサー</button><button data-v="gps">GPS</button></div>
   <small class="snote" id="sGnote"></small>
   <button class="btn sec zero hide" id="gZero">ゼロ合わせ（停車中にホルダーに固定して押す）</button>
+  <div class="sh">音声</div>
+  <div class="seg wide" id="sSound"><button data-v="voice">音声</button><button data-v="chime">チャイム</button><button data-v="off">オフ</button></div>
+  <div class="srow"><span>音量 <b id="sVolVal"></b></span><div class="seg" id="sVolP"><button data-v="小">小</button><button data-v="中">中</button><button data-v="大">大</button></div></div>
+  <input id="sVolRange" type="range" min="10" max="250" step="5" style="width:100%;accent-color:var(--blue)">
+  <div class="srow"><span>マナーモードでも鳴らす<small>ONにすると、YouTube などの音楽は止まります</small></span><label class="tg"><input type="checkbox" id="sSilent"><i></i></label></div>
+  <div class="srow"><span>休憩のお知らせ<small>案内を始めてから1時間ごと</small></span><div class="seg" id="sRest"><button data-v="1">1時間</button><button data-v="0">オフ</button></div></div>
+  <div class="srow"><span>信号・止まれ<small>一般道で 200m 手前から小さく表示（地図データに登録がある所だけ）。音は「止まれ」だけ</small></span><div class="seg" id="sSig"><button data-v="0">オフ</button><button data-v="1">表示</button><button data-v="2">表示＋音</button></div></div>
+  <div class="srow"><span>今いる住所を表示<small>市区町村・町名を小さく表示</small></span><label class="tg"><input type="checkbox" id="sAddr"><i></i></label></div>
+  <div class="srow"><span>走った軌跡<small>実際に走った道を紫の点線で地図に残す（試走は記録しない）</small></span><label class="tg"><input type="checkbox" id="sTrail"><i></i></label></div>
   <div class="srow"><span>オービス検知（固定式）<small>地図データに登録がある所だけ・参考程度</small></span><label class="tg"><input type="checkbox" id="sOrbis"><i></i></label></div>
+  <div class="sh">バックアップ<small class="snote">お気に入り・履歴・自宅・設定などを文字にしてコピーし、あとで貼り付けて戻せます</small></div>
+  <div class="dels"><button class="btn sec" id="bkCopy">コピー</button><button class="btn sec" id="bkRestore">貼り付けて復元</button></div>
+  <div id="bkBox" class="hide"><textarea id="bkText" placeholder="ここにバックアップの文字を貼り付け"></textarea><button class="btn pri" id="bkApply">この内容で復元する</button></div>
+  <div class="sh">データの消去</div>
+  <div class="dels">
+    <button class="btn sec" data-del="recent">履歴</button><button class="btn sec" data-del="favs">お気に入り</button>
+    <button class="btn sec" data-del="parked">駐車位置</button><button class="btn sec" data-del="homes">自宅・職場</button>
+    <button class="btn sec" data-del="trail">走った軌跡</button><span></span>
+    <button class="btn sec warnb" data-del="all">設定も含めてすべて初期化</button>
+  </div>
+  <div class="sh">試す</div>
+  <button class="btn sec" id="sDemo" style="width:100%;height:42px">割り込みテスト（分岐の画面と音声を順番に再生）</button>
+  <div class="sh">この版について</div>
+  <button class="btn sec" id="sNews" style="width:100%;height:42px">カーナビ v<span id="sVer"></span> の変更点を見る</button>
   <div id="setMore">▼ 下にスクロールできます</div>
 </div></div>
 <div id="gBox" class="hide"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" class="g0"/><circle cx="50" cy="50" r="30.7" class="g1"/><circle cx="50" cy="50" r="15.3" class="g1"/><path d="M50 4v92M4 50h92" class="g1"/><circle id="gDot" cx="50" cy="50" r="7"/></svg><b id="gVal">0.00</b></div>
+<div id="addrPill" class="hide"></div>
+<div id="sumCard" class="hide"><div class="sumc">
+  <div class="sumh"><b id="sumTitle">ドライブの記録</b><small id="sumDest"></small></div>
+  <div class="sumg">
+    <div><small>走行距離</small><b id="sumDist"></b></div><div><small>かかった時間</small><b id="sumTime"></b></div>
+    <div><small>平均速度</small><b id="sumAvg"></b></div><div><small>最高速度</small><b id="sumMax"></b></div>
+    <div><small>通った高速</small><b id="sumHw"></b></div><div><small>通った SA・PA</small><b id="sumSa"></b></div>
+  </div>
+  <p id="sumNames"></p>
+  <button class="btn pri" id="sumOk">OK</button>
+</div></div>
+<div id="demoBar" class="hide"><span id="demoTx"></span><button id="demoNext">次へ</button><button id="demoEnd">終了</button></div>
 <div id="spdPanel" class="hide"></div>
 <div id="volPanel" class="hide">
   <div class="vrow"><button data-mode="voice">音声</button><button data-mode="chime">チャイム</button><button data-mode="off">オフ</button></div>
@@ -481,7 +554,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <button id="zOut" aria-label="縮小"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
 </div>
 <button class="fab" id="setBtn" aria-label="設定"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-<button class="fab" id="locBtn" aria-label="現在地">
+<button class="fab" id="locBtn" aria-label="現在地"><span class="accB hide" id="accB"></span>
   <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 19-7-4-7 4z"/></svg>
 </button>
 
@@ -499,8 +572,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 42;
-const APP_NEWS = ['Gインジケーターを ON にすると、案内していないときも表示（現在地ボタンの左）', '設定の小画面はスクロールできるように'];
+const APP_VER = 46;
+const APP_NEWS = ['信号・止まれの接近表示（一般道で 200m 手前から。「表示＋音」なら止まれの 100m 手前でピピッ）', '今いる住所（市区町村・町名）を表示：地図では左上、案内中は下のバーの道路名の横', '割り込みテスト・試走の一時停止・ドライブの記録・走った軌跡'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -517,13 +590,14 @@ function toast(t, ms = 3000) {
 }
 
 // ===== 版のお知らせ・新しい版のチェック =====
-{
+function showNews() {
   const el = $('news');
   el.innerHTML = `<b>カーナビ v${APP_VER}</b><ul>${APP_NEWS.map(t => `<li>${esc(t)}</li>`).join('')}</ul><button class="btn pri newsOk" id="newsOk">OK</button>`;
   el.classList.remove('hide', 'out');
   const close = () => { el.classList.add('out'); setTimeout(() => el.classList.add('hide'), 400); };
   $('newsOk').onclick = close;
 }
+showNews();
 async function checkUpdate() {
   try {
     const t = await (await fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'})).text();
@@ -617,19 +691,75 @@ map.on('style.load', customize);
 // 昼・夜の切り替え（ワンタップ）
 const SUN = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>';
 const MOON = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>';
-function renderMode() { document.querySelectorAll('#sMode button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'night') === dark)); }
-function setDark(v) {
+let modeSel = store.get('modeSel', dark ? 'night' : 'day');   // day・night・auto
+function renderMode() {
+  document.querySelectorAll('#sMode button').forEach(b => b.classList.toggle('on', b.dataset.v === modeSel));
+  const ss = sunTimes(); $('sModeNote').textContent = modeSel === 'auto' && ss ? `日の出 ${ss[0]}・日の入り ${ss[1]} で切り替え` : '';
+}
+// 日の出・日の入り（今いる場所・今日）。精度は数分程度
+function sunTimes(d = new Date()) {
+  let p = null; try { p = me || map.getCenter().toArray(); } catch (e) { try { p = map.getCenter().toArray(); } catch (e2) {} }   // 開いた直後は現在地がまだ無い
+  if (!p) return null;
+  const [lon, lat] = p, rad = Math.PI / 180;
+  const start = new Date(d.getFullYear(), 0, 0), N = Math.floor((d - start) / 86400000);
+  const g = 2 * Math.PI / 365 * (N - 1);
+  const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const ha = Math.acos(Math.cos(90.833 * rad) / (Math.cos(lat * rad) * Math.cos(dec)) - Math.tan(lat * rad) * Math.tan(dec)) / rad;
+  const tz = -d.getTimezoneOffset();
+  const mins = sign => 720 - 4 * (lon + sign * ha) - eq + tz;   // 分（その日の0時から）
+  const f = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.round(m % 60)).padStart(2, '0').replace('60', '59');
+  const nm = m => ((m % 1440) + 1440) % 1440, rise = nm(mins(1)), set = nm(mins(-1));
+  return [f(rise), f(set), rise, set];
+}
+function autoDark() {
+  if (modeSel !== 'auto') return;
+  const ss = sunTimes(); if (!ss) return;
+  const n = new Date(), m = n.getHours() * 60 + n.getMinutes();
+  setDark(m < ss[2] || m >= ss[3], true);
+}
+setInterval(autoDark, 60000);
+function setDark(v, quiet) {
   if (v === dark) return;
   dark = v; store.set('dark', dark);
   document.body.classList.toggle('day', !dark);
   renderMode();
   map.setStyle(STYLE_URL(dark));   // 読み込み後に customize が走り、ルートも描き直す
-  toast(dark ? '夜モード' : '昼モード', 1200);
+  if (!quiet) toast(dark ? '夜モード' : '昼モード', 1200);
 }
 renderMode();
-document.querySelectorAll('#sMode button').forEach(b => b.onclick = () => setDark(b.dataset.v === 'night'));
+document.querySelectorAll('#sMode button').forEach(b => b.onclick = () => {
+  modeSel = b.dataset.v; store.set('modeSel', modeSel);
+  if (modeSel === 'auto') { autoDark(); toast('日の出・日の入りで自動で切り替えます', 1800); } else setDark(modeSel === 'night');
+  renderMode();
+});
+setTimeout(autoDark, 1500);   // 開いたとき（現在地が取れてから）
 
 // ===== ルートの線 =====
+// ===== 走った軌跡：実際に走った道を記録して、紫の点線で地図に残す（試走は記録しない）=====
+let trailOn = store.get('trailOn', true), trail = store.get('trail', []), trailSeg = null, trailT = 0, trailDirty = 0;
+const TRAIL_MAX = 30000;   // 保存する点の数の上限（古いものから消す。約30m間隔で 900km ぶん）
+function trailGeo() { return {type: 'Feature', geometry: {type: 'MultiLineString', coordinates: [...trail, ...(trailSeg && trailSeg.length > 1 ? [trailSeg] : [])]}}; }
+function trailAdd() {
+  if (!trailOn || simTimer || !me || speed < 2 || (lastAcc != null && lastAcc > 50)) return;
+  const now = Date.now(), p = [+me[0].toFixed(5), +me[1].toFixed(5)];
+  const last = trailSeg && trailSeg[trailSeg.length - 1];
+  if (!trailSeg || now - trailT > 60000 || (last && hav(last, p) > 400)) { trailSave(); trailSeg = [p]; }
+  else if (hav(last, p) >= 30) { trailSeg.push(p); trailDirty++; }
+  trailT = now;
+  if (trailDirty >= 20) trailSave();
+}
+function trailSave(end) {
+  if (trailSeg && trailSeg.length > 1) {
+    const i = trail.indexOf(trailSeg); if (i < 0) trail.push(trailSeg);
+  }
+  if (end) trailSeg = null;
+  let n = trail.reduce((a, x) => a + x.length, 0);
+  while (n > TRAIL_MAX && trail.length > 1) n -= trail.shift().length;
+  store.set('trail', trail); trailDirty = 0;
+  try { map.getSource('trail') && map.getSource('trail').setData(trailGeo()); } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') trailSave(); });
 function addRouteLayers() {
   if (!map.getSource('route')) {
     map.addSource('route', {type: 'geojson', data: lineGeo(route ? route.coords : [])});
@@ -646,6 +776,9 @@ function addRouteLayers() {
     map.addLayer({id, type: 'line', source: src, layout: {'line-cap': 'round', 'line-join': 'round'},
       paint: {'line-color': color, 'line-opacity': op, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, w * .5, 15, w, 18, w * 2]}}, firstSym);
   };
+  if (!map.getSource('trail')) map.addSource('trail', {type: 'geojson', data: trailGeo()});
+  if (!map.getLayer('trail-line')) map.addLayer({id: 'trail-line', type: 'line', source: 'trail', layout: {'line-cap': 'round', 'line-join': 'round', visibility: trailOn ? 'visible' : 'none'},
+    paint: {'line-color': '#a855f7', 'line-opacity': .55, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2, 15, 4, 18, 7], 'line-dasharray': [1.5, 1.5]}}, firstSym);   // 前に走った道（紫の点線）
   add('alts-line', 'alts', '#94a3b8', 9, .85);
   add('route-casing', 'route', '#ffffff', 15, .95);
   add('route-line', 'route', '#2563eb', 10);
@@ -709,6 +842,12 @@ function setMe(p, hd, spd) {
   gFromGps();
   $('spNow').textContent = Math.round(speed * 3.6 * (simTimer ? simMul : 1));   // 時速（試すときは倍速ぶんも）
   if (!meOnMap) { meMarker.addTo(map); meOnMap = true; if (!navigating) map.jumpTo({center: me, zoom: 15}); }
+  if (navigating && trip) {   // 走った距離・最高速度
+    if (trip.last) { const dd = hav(trip.last, me); if (dd < 3000) trip.dist += dd; }
+    trip.last = me; trip.maxV = Math.max(trip.maxV, speed * (simTimer ? simMul : 1));
+  }
+  trailAdd();
+  updateAddr();
   if (navigating) onMove(); else cruiseCam(false);
 }
 function startWatch() {
@@ -727,6 +866,7 @@ function startWatch() {
       lastPos = {p: np, t: now};
     }
     lastFix = now;
+    showAcc(p.coords.accuracy);
     if (v > 1.5) goodSpeed = v;
     if (dr) { dr = null; $('drBadge').classList.add('hide'); }
     setMe(np, p.coords.heading, v);
@@ -912,7 +1052,7 @@ async function whereIs(p) {
   try {
     const j = await (await fetch(`https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lat=${p[1]}&lon=${p[0]}`)).json();
     const r = j && j.results;
-    if (r && r.lv01Nm && r.lv01Nm !== '－') return (MUNI[r.muniCd] || '') + r.lv01Nm;
+    if (r && r.lv01Nm && r.lv01Nm !== '－') return muniName(r.muniCd) + r.lv01Nm;
   } catch (e) {}
   try {
     const j = await (await fetch(`https://photon.komoot.io/reverse?lon=${p[0]}&lat=${p[1]}&lang=default`)).json();
@@ -922,7 +1062,30 @@ async function whereIs(p) {
   } catch (e) {}
   return null;
 }
-const MUNI = {'23207': '豊川市', '23201': '豊橋市', '23221': '新城市', '23214': '蒲郡市', '23211': '豊田市', '23202': '岡崎市', '23100': '名古屋市', '23231': '田原市'};   // よく行く辺りだけ（無ければ町名だけ）
+const MUNI = {'23207': '豊川市', '23201': '豊橋市', '23221': '新城市', '23214': '蒲郡市', '23211': '豊田市', '23202': '岡崎市', '23100': '名古屋市', '23231': '田原市'};   // 表が読めないとき用
+// 全国の市区町村名の表（国土地理院の地図が使っているもの）を読み込む
+window.GSI = window.GSI || {};
+{ const sc = document.createElement('script'); sc.src = 'https://maps.gsi.go.jp/js/muni.js'; sc.async = true; document.head.appendChild(sc); }
+function muniName(cd, withPref) {
+  const k = String(+cd), v = window.GSI.MUNI_ARRAY && window.GSI.MUNI_ARRAY[k];
+  if (v) { const f = v.split(','); return (withPref ? f[1] : '') + f[3].replace(/　/g, ''); }
+  return MUNI[cd] || '';
+}
+let addrT = 0, addrP = null, addrTxt = '';
+async function updateAddr(force) {
+  if (!addrOn) { $('addrPill').classList.add('hide'); addrTxt = ''; return; }
+  const p = me; if (!p) return;
+  const now = Date.now();
+  if (!force && (now - addrT < 10000 || (addrP && hav(addrP, p) < 200 && now - addrT < 60000))) return;   // 200m 動くか 1 分ごと（最短 10 秒）
+  addrT = now; addrP = p;
+  try {
+    const j = await (await fetch(`https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lat=${p[1].toFixed(6)}&lon=${p[0].toFixed(6)}`)).json();
+    const r = j && j.results;
+    if (r) { addrTxt = muniName(r.muniCd, true) + (r.lv01Nm && r.lv01Nm !== '－' ? r.lv01Nm : ''); }
+  } catch (e) { return; }
+  if (!addrOn || !addrTxt) return;
+  $('addrPill').textContent = '📍 ' + addrTxt; $('addrPill').classList.remove('hide');
+}
 
 // 候補をタップ → ピンを立てる
 function pinEl() {
@@ -1283,7 +1446,7 @@ function selectRoute(i, fit) {
       {type: 'Feature', properties: {k}, geometry: {type: 'LineString', coordinates: r.coords}}).filter(Boolean)});
   }
   renderCams();
-  if (!route.interDone) { route.interDone = true; { const r = route; r.mainReady = new Promise(res => r._mainRes = res); } enrichSapa(route); enrichHighway(route); enrichJunctions(route).then(() => enrichLanes(route)); }
+  if (!route.interDone) { route.interDone = true; { const r = route; r.mainReady = new Promise(res => r._mainRes = res); } enrichSapa(route); { const r = route; setTimeout(() => enrichSignals(r), 2500); } enrichHighway(route); enrichJunctions(route).then(() => enrichLanes(route)); }
   if (navigating) return;
   if (fit) {
     const b = new maplibregl.LngLatBounds();
@@ -1292,7 +1455,7 @@ function selectRoute(i, fit) {
   }
   const etc = etcEstimate(route);
   $('rtInfo').innerHTML = `<b>${fmtTime(route.time)}</b><span>${fmtDist(route.dist)}・${fmtClock(route.time)} 到着</span>`
-    + (etc ? `<em class="tag">ETC概算 約${etc.yen.toLocaleString()}円（目安）</em>` : route.toll ? '<em class="tag">有料道路あり</em>' : '');
+    + (etc ? `<em class="tag">ETC概算 約${etc.yen.toLocaleString()}円（${carClass === 'kei' ? '軽' : '普通車'}・目安）</em>` : route.toll ? '<em class="tag">有料道路あり</em>' : '');
   $('alts').innerHTML = routes.length > 1 ? routes.map((r, k) => { const e = etcEstimate(r); return `<button data-k="${k}" class="${k === i ? 'on' : ''}"><b>${fmtTime(r.time)}</b>
     <span>${fmtDist(r.dist)}${e ? '・約' + e.yen.toLocaleString() + '円' : r.hw ? '・高速' : ''}</span></button>`; }).join('') : '';
   $('rtNote').textContent = `ルート：${route.src}。時間は信号待ちなどを考えた目安で、渋滞は含みません。料金は NEXCO 普通区間の計算式による目安で、都市高速・大都市近郊区間・割引は含みません`;
@@ -1441,6 +1604,31 @@ async function enrichSapa(rt, tryNo = 0) {
     if (rt.mainline && rt.mainline.length && (route === rt || routes.includes(rt))) build(rt.mainline);
   }
 }
+async function enrichSignals(rt) {
+  if (!sigMode || rt.sigDone) return;
+  rt.sigDone = true;
+  // ルートの線を約 100m 間隔の点にして、80 点ずつ（約 8km）の線の近く 20m を探す
+  const pts = []; let lastD = -1e9;
+  rt.coords.forEach((c, i) => { if (rt.cum[i] - lastD >= 100 || i === rt.coords.length - 1) { pts.push(c); lastD = rt.cum[i]; } });
+  const out = new Map(); let ok = 0, n = 0;
+  for (let k = 0; k < pts.length - 1; k += 80) {
+    n++;
+    const line = pts.slice(k, k + 81).map(p => p[1].toFixed(5) + ',' + p[0].toFixed(5)).join(',');
+    try {
+      const j = await overpass(`[out:json][timeout:25];node["highway"~"^(traffic_signals|stop)$"](around:20,${line});out tags;`);
+      j.elements.forEach(el => out.set(el.id, el)); ok++;
+    } catch (e) {}
+    if (route !== rt && !routes.includes(rt)) return;
+  }
+  const sig = [];
+  for (const el of out.values()) {
+    const stop = el.tags.highway === 'stop', s2 = snapOn(rt, [el.lon, el.lat]);
+    if (s2.dist > (stop ? 8 : 15)) continue;          // 止まれは、ルートの線の上にあるものだけ（横の道のものは除く）
+    if (!sig.some(x => x.stop === stop && Math.abs(x.at - s2.along) < (stop ? 30 : 60))) sig.push({at: s2.along, stop});
+  }
+  rt.sig = sig.sort((a, b) => a.at - b.at);
+  logLine(`信号・止まれ：${ok}/${n}区間 成功・信号 ${rt.sig.filter(x => !x.stop).length}・止まれ ${rt.sig.filter(x => x.stop).length}` + (ok < n ? '（失敗：' + ovErr + '）' : ''));
+}
 async function enrichHighway(rt) {
   // 高速の区間（曲がる地点の間で hw のもの）の点を間引いて、線の周りを検索
   const hwSeg = rt.mans.map((m, i) => [m.at, rt.mans[i + 1] ? rt.mans[i + 1].at : rt.dist, m.hw || m.toll]).filter(x => x[2]);
@@ -1496,7 +1684,8 @@ function etcEstimate(rt) {
   const km = m / 1000;
   if (km < 1) return null;
   const eff = Math.min(km, 100) + Math.max(0, Math.min(km, 200) - 100) * 0.75 + Math.max(0, km - 200) * 0.7;
-  const yen = Math.round((24.6 * eff + 150) * 1.1 / 10) * 10;
+  const k = carClass === 'kei' ? 0.8 : 1;   // 軽自動車等は普通車の 0.8 倍
+  const yen = Math.round((24.6 * eff + 150) * k * 1.1 / 10) * 10;
   return {km, yen};
 }
 
@@ -1913,6 +2102,7 @@ function renderVolPanel() {
   $('volRange').value = Math.round(vol * 100);
   $('volVal').textContent = Math.round(vol * 100) + '%';
   $('volRow').style.opacity = sound === 'off' ? .4 : 1;
+  if (typeof renderMore === 'function') try { renderMore(); } catch (e) {}
 }
 let volT = null;
 function volPanel(open) {
@@ -1958,6 +2148,7 @@ function startNav(sim) {
   if (!me && !sim && !origin) { toast('現在地が取れていません。「試す」で動作確認できます'); return; }
   waitJoin = !sim && !!origin && (!me || hav(me, route.coords[0]) > 300);   // 指定した出発地から離れている
   navigating = true; spoken = {}; offCount = 0; zoomAdj = 0; lastMan = null; restT0 = Date.now();
+  trip = {t0: Date.now(), dist: 0, last: null, maxV: 0, hw: new Set(), sapa: new Set(), tolls: new Set(), sim: !!sim, dest: dest ? dest.name : ''};
   document.body.classList.add('nav');
   openSheet(null);
   $('search').classList.add('hide'); $('navTop').classList.remove('hide'); $('navbar').classList.remove('hide'); $('spBox').classList.remove('hide'); gPrev = null; renderG(); if (gMode === 'sensor') motionStart();   // センサーの許可は、タップしたときにしか聞けない
@@ -1971,8 +2162,9 @@ function startNav(sim) {
   if (sound === 'voice') setTimeout(() => { if (navigating) toast(hasFiles() ? '音声：音声ファイルで案内中' : piper ? '音声：ブラウザ内の音声合成で案内中' : piperLoading && !piperFailed ? '音声データを準備中です。それまではチャイムで案内します' : '音声：チャイムで案内中', 3500); }, 8000);
   $('speedBtn').classList.toggle('hide', !sim);
   if (sim) {
-    simDist = 0; simMul = 1; $('speedBtn').textContent = '×1';
+    simDist = 0; simMul = 1; simPaused = false; document.body.classList.remove('paused'); document.querySelector('#spdPanel .pz').textContent = '⏸ 一時停止'; $('speedBtn').textContent = '×1';
     simTimer = setInterval(() => {
+      if (simPaused) return;                                   // 一時停止中
       const m = nextMan(simDist);
       const v = m && m.hw ? 25 : 13;                         // 試すとき：高速 時速90km・一般道 時速47km くらい（×倍速）
       simDist = Math.min(simDist + v * simMul, route.dist);
@@ -1984,22 +2176,33 @@ function stopNav() {
   navigating = false;
   clearInterval(simTimer); simTimer = null; dr = null; $('drBadge').classList.add('hide');
   document.body.classList.remove('nav');
-  $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide'); hideJunc(); setList(false); $('recenter').classList.add('hide'); $('speedBtn').classList.add('hide'); $('spBox').classList.add('hide'); renderG(); volPanel(false); spdPanel(false); turnZoom = 0;
+  $('search').classList.remove('hide'); $('navTop').classList.add('hide'); $('navbar').classList.add('hide'); hideJunc(); setList(false); $('recenter').classList.add('hide'); $('speedBtn').classList.add('hide'); $('spBox').classList.add('hide'); $('sigPill').classList.add('hide'); renderG(); volPanel(false); spdPanel(false); turnZoom = 0;
   if (!awakeAlways) keepAwake(false);
   map.easeTo({pitch: 0, bearing: northUp ? 0 : heading, duration: 600});
 }
 const SIM_SPEEDS = [1, 2, 4, 8, 10, 16, 50, 100];
-$('spdPanel').innerHTML = SIM_SPEEDS.map(v => `<button data-x="${v}">×${v}</button>`).join('');
+$('spdPanel').innerHTML = `<button data-pause="1" class="pz">⏸ 一時停止</button>` + SIM_SPEEDS.map(v => `<button data-x="${v}">×${v}</button>`).join('');
+let simPaused = false;
+function setPause(v) {
+  simPaused = v;
+  $('speedBtn').textContent = v ? '⏸' : '×' + simMul;
+  document.querySelector('#spdPanel .pz').textContent = v ? '▶ 再開' : '⏸ 一時停止';
+  document.body.classList.toggle('paused', v);
+  if (!v) setFollow(true);   // 再開したら現在地に戻る
+  toast(v ? '一時停止中：地図を動かして周りを見られます' : '再開しました', 1500);
+}
 function spdPanel(open) {
   $('spdPanel').classList.toggle('hide', !open);
   if (open) {
     document.documentElement.style.setProperty('--navbar', $('navbar').offsetHeight + 'px');
-    document.querySelectorAll('#spdPanel button').forEach(b => b.classList.toggle('on', +b.dataset.x === simMul));
+    document.querySelectorAll('#spdPanel button[data-x]').forEach(b => b.classList.toggle('on', +b.dataset.x === simMul));
   }
 }
 $('speedBtn').onclick = () => { volPanel(false); spdPanel($('spdPanel').classList.contains('hide')); };
 document.querySelectorAll('#spdPanel button').forEach(b => b.onclick = () => {
-  simMul = +b.dataset.x; $('speedBtn').textContent = '×' + simMul; spdPanel(false);
+  spdPanel(false);
+  if (b.dataset.pause) { setPause(!simPaused); return; }
+  simMul = +b.dataset.x; if (simPaused) setPause(false); $('speedBtn').textContent = '×' + simMul;
   toast('試す：' + simMul + '倍速', 1000);
 });
 document.addEventListener('pointerdown', e => {
@@ -2011,7 +2214,10 @@ function endNav(e) {
   if (e) e.preventDefault();
   if (!navigating && !simTimer) return;
   clearInterval(simTimer); simTimer = null;       // まず試す走行を止める
+  const tr = trip; trip = null;
   stopNav(); $('rtClose').onclick();
+  trailSave(true);
+  if (tr && tr.dist > 100) showSummary(tr);
   $('q').value = ''; $('clearQ').classList.add('hide'); showList(''); $('q').blur();   // 検索欄も空に
   toast('案内を終了しました', 1500);
 }
@@ -2080,7 +2286,7 @@ function onMove() {
     const curM = [...route.mans].reverse().find(x => x.at <= s.along + 8);
     onHwNow = ML ? ML.some(([a, b]) => s.along >= a && s.along <= b) : !!(curM && curM.hw && !([20, 21, 'off ramp'].includes(curM.type) && !curM.jctExit));   // 出口を出たら一般道
     const nm = nextMan(s.along);
-    const z = nm && !nm.hw && isTurn(nm) && nm.at - s.along <= 300 ? 0.8 : 0;
+    const z = nm && !nm.hw && isTurn(nm) && nm.at - s.along <= 300 ? tzAmt : 0;
     camera(z !== turnZoom ? (turnZoom = z, true) : false); }
   // 進む先のルートだけを濃く
   const ahead = [pointAt(s.along), ...route.coords.slice(s.seg + 1)];
@@ -2102,6 +2308,27 @@ function onMove() {
   if (offCount >= 2 && !simTimer) announce(null, ['onroute'], false, 'ルートに戻りました', [], true);   // 外れかけて戻った
   offCount = 0;
 
+  // 信号・止まれ：一般道で 200m 手前から表示。止まれは 100m 手前で軽い音
+  if (sigMode && route.sig && !onHwNow) {
+    const sg = route.sig.find(x => x.at > s.along + 5 && x.at - s.along <= 200);
+    if (sg) {
+      const dd = sg.at - s.along;
+      $('sigPill').className = sg.stop ? 'stop' : '';
+      $('sigPill').innerHTML = `<i>${sg.stop ? '⛔' : '🚦'}</i>${sg.stop ? '止まれ' : '信号'}　${Math.round(dd / 10) * 10}m`;
+      if (sg.stop && sigMode === 2 && dd <= 100 && !spoken['stop' + sg.at] && actx && sound !== 'off') {
+        spoken['stop' + sg.at] = 1;
+        const t = Math.max(actx.currentTime + .05, playEnd);
+        playEnd = tones(t, [[880, 0, .12], [880, .18, .12]], .12, 'square');   // ピピッ
+      }
+    } else $('sigPill').classList.add('hide');
+  } else $('sigPill').classList.add('hide');
+  // 記録：通った高速・SA/PA・料金所
+  if (trip) {
+    const cm = [...route.mans].reverse().find(x => x.at <= s.along + 8);
+    if (cm && (cm.hw || cm.toll) && cm.road && /道|高速|バイパス|自動車/.test(cm.road)) trip.hw.add(cm.road);
+    (route.sapa || []).forEach(x => { if (x.at < s.along && x.at > s.along - 3000) trip.sapa.add(x.name); });
+    (route.tolls || []).forEach(x => { if (x.at < s.along && x.at > s.along - 3000) trip.tolls.add(x.name + Math.round(x.at / 500)); });
+  }
   // 経由地を通り過ぎたら、探し直しのときに入れないように外す
   { const passed = route.mans.filter(x => x.icon === 'via' && x.at < s.along - 20);
     const newly = passed.filter(x => x.viaObj && vias.includes(x.viaObj));
@@ -2131,7 +2358,7 @@ function onMove() {
   }
   $('nSA').classList.toggle('hide', !nsa);
   const cur = [...route.mans].reverse().find(m => m.at <= s.along + 8);
-  $('nRoad').textContent = cur && cur.road ? cur.road : '';
+  $('nRoad').innerHTML = [cur && cur.road ? esc(cur.road) : '', addrOn && addrTxt ? `<span class="addr">${esc(addrTxt.replace(/^.+?[都道府県]/, ''))}</span>` : ''].filter(Boolean).join('　');
 
   if (rest < 25) {
     hideJunc();
@@ -2182,9 +2409,23 @@ function onMove() {
   const tb = (route.tolls || []).find(x => x.at > s.along + 30 && x.at - s.along <= 500);
   if (tb && !spoken['toll' + tb.at]) { spoken['toll' + tb.at] = 1; announce(null, ['toll'], false, 'まもなく料金所です', [], true); }
   // 1時間ごとに休憩のお知らせ（試すときは使わない）
-  if (!simTimer && Date.now() - restT0 >= 3600000) { restT0 = Date.now(); announce(null, ['rest'], false, '1時間走行しました。休憩しませんか', [], true); }
+  if (restOn && !simTimer && Date.now() - restT0 >= 3600000) { restT0 = Date.now(); announce(null, ['rest'], false, '1時間走行しました。休憩しませんか', [], true); }
 }
-let lastMan = null, restT0 = Date.now(), simWas = false;
+let lastMan = null, restT0 = Date.now(), simWas = false, trip = null;
+function showSummary(t) {
+  const sec = (Date.now() - t.t0) / 1000, km = t.dist / 1000;
+  $('sumTitle').textContent = t.sim ? '試走の記録' : 'ドライブの記録';
+  $('sumDest').textContent = t.dest ? '目的地：' + t.dest : '';
+  $('sumDist').textContent = km >= 10 ? km.toFixed(0) + ' km' : km.toFixed(1) + ' km';
+  $('sumTime').textContent = fmtTime(sec);
+  $('sumAvg').textContent = t.sim ? '—' : (sec > 30 ? Math.round(km / (sec / 3600)) : 0) + ' km/h';
+  $('sumMax').textContent = t.sim ? '—' : Math.round(t.maxV * 3.6) + ' km/h';
+  $('sumHw').textContent = t.hw.size + ' 本';
+  $('sumSa').textContent = t.sapa.size + ' か所';
+  $('sumNames').textContent = [t.hw.size ? '高速：' + [...t.hw].join('、') : '', t.sapa.size ? 'SA・PA：' + [...t.sapa].join('、') : '', t.tolls.size ? '料金所 ' + t.tolls.size + ' か所' : ''].filter(Boolean).join('　／　');
+  $('sumCard').classList.remove('hide');
+}
+$('sumOk').onclick = () => $('sumCard').classList.add('hide');
 
 // ===== バナーをタップ → バナーの中が一覧に（大きさはそのまま・縦にスクロール）=====
 let listOn = false, samples = [], etaCorr = 1;
@@ -2198,11 +2439,163 @@ function setList(on) {
   if (on) { $('bList').style.height = b.offsetHeight + 'px'; $('bList').scrollTop = 0; if (route && me) renderList(snap(me).along); }
 }
 let listPref = !!store.get('listPref', false);   // 一覧で見るか（タップで切り替え・覚えておく）
-$('setBtn').onclick = () => { volPanel(false); spdPanel(false); renderMode(); renderTilt(); renderG(); $('setPanel').classList.remove('hide'); requestAnimationFrame(setMoreHint); };
+$('setBtn').onclick = () => { volPanel(false); spdPanel(false); renderMode(); renderTilt(); renderG(); renderMore(); $('setPanel').classList.remove('hide'); requestAnimationFrame(setMoreHint); };
 $('sAwake').checked = awakeAlways;
 $('sAwake').onchange = () => { awakeAlways = $('sAwake').checked; store.set('awake', awakeAlways); keepAwake(wantAwake()); toast(awakeAlways ? '画面を暗くしません' : '案内中だけ画面を暗くしません', 1800); };
 function setMoreHint() { const c = document.querySelector('#setPanel .setc'); $('setMore').classList.toggle('off', c.scrollTop + c.clientHeight >= c.scrollHeight - 8); }
 document.querySelector('#setPanel .setc').addEventListener('scroll', setMoreHint, {passive: true});
+let sigMode = store.get('sigMode', 1), addrOn = store.get('addrOn', true);
+let carClass = store.get('carClass', 'std'), accOn = store.get('accOn', true), lastAcc = null;   // 車種区分・GPS の精度の表示
+let banSize = store.get('banSize', 'm'), tzAmt = store.get('tzAmt', 0.8), restOn = store.get('restOn', true);
+function renderMore() {
+  document.body.classList.toggle('bsz-s', banSize === 's'); document.body.classList.toggle('bsz-l', banSize === 'l');
+  document.querySelectorAll('#sBan button').forEach(b => b.classList.toggle('on', b.dataset.v === banSize));
+  document.querySelectorAll('#sTZ button').forEach(b => b.classList.toggle('on', +b.dataset.v === tzAmt));
+  document.querySelectorAll('#sRest button').forEach(b => b.classList.toggle('on', (b.dataset.v === '1') === restOn));
+  // 音声（音声ボタンの中と同じもの）
+  document.querySelectorAll('#sSound button').forEach(b => b.classList.toggle('on', b.dataset.v === sound));
+  document.querySelectorAll('#sVolP button').forEach(b => b.classList.toggle('on', Math.abs(VOL_PRESET[b.dataset.v] - vol) < .01));
+  $('sVolRange').value = Math.round(vol * 100); $('sVolVal').textContent = Math.round(vol * 100) + '%';
+  $('sSilent').checked = silentPlay;
+  $('sVer').textContent = APP_VER;
+  document.querySelectorAll('#sClass button').forEach(b => b.classList.toggle('on', b.dataset.v === carClass));
+  $('sAcc').checked = accOn;
+  $('sTrail').checked = trailOn;
+  document.querySelectorAll('#sSig button').forEach(b => b.classList.toggle('on', +b.dataset.v === sigMode));
+  $('sAddr').checked = addrOn;
+}
+renderMore();
+document.querySelectorAll('#sBan button').forEach(b => b.onclick = () => { banSize = b.dataset.v; store.set('banSize', banSize); renderMore(); if (navigating && listOn) setList(true); });
+document.querySelectorAll('#sTZ button').forEach(b => b.onclick = () => { tzAmt = +b.dataset.v; store.set('tzAmt', tzAmt); renderMore(); });
+document.querySelectorAll('#sRest button').forEach(b => b.onclick = () => { restOn = b.dataset.v === '1'; store.set('restOn', restOn); renderMore(); });
+document.querySelectorAll('#sSound button').forEach(b => b.onclick = () => { sound = b.dataset.v; store.set('sound', sound); renderVoice(); prepAudio(); renderMore(); volTest(); });
+document.querySelectorAll('#sVolP button').forEach(b => b.onclick = () => { setVol(VOL_PRESET[b.dataset.v]); renderMore(); volTest(); });
+$('sVolRange').oninput = () => { setVol($('sVolRange').value / 100); renderMore(); };
+$('sVolRange').onchange = () => volTest();
+$('sSilent').onchange = () => { $('silentChk').checked = $('sSilent').checked; $('silentChk').onchange(); };
+// 割り込みテスト：架空の案内を順番に出して、分岐の画面と音声を確かめる
+const DM = (o) => ({num: [], name: [], branch: [], toward: [], road: '', hw: false, junc: false, lanes: null, ...o});
+const DEMO = [
+  {t: '高速の JCT 分岐（1km 手前）', m: DM({icon: 'sleft', type: 21, jctExit: true, junc: true, hw: true, action: '左方向（JCT）', num: ['19-2'], name: ['豊田JCT'], toward: ['名古屋', '四日市']}), d: 1000, lim: 1000, real: false, dist: 'd1km'},
+  {t: '高速の出口（500m 手前・車線つき）', m: DM({icon: 'exit right', type: 20, junc: true, hw: true, action: '右側の出口へ', num: ['12'], name: ['豊川IC'], toward: ['豊川', '新城'],
+     lanes: [{indications: ['straight'], valid: false}, {indications: ['straight'], valid: false}, {indications: ['slight right'], valid: true}]}), d: 500, lim: 1000, real: false, dist: 'd500'},
+  {t: '複雑な交差点の右折（右折専用レーン）', m: DM({icon: 'right', type: 10, action: '右折', road: '国道151号', inter: {inH: 0, outH: 75, others: [{h: 300}, {h: 135}, {h: 210}]},
+     lanes: [{indications: ['left', 'straight'], valid: false}, {indications: ['straight'], valid: false}, {indications: ['right'], valid: true}]}), d: 200, lim: 250, real: true, dist: 'd200'},
+  {t: '左折のすぐ先で右方向（その先）', m: DM({icon: 'left', type: 15, action: '左折', road: '県道', inter: {inH: 0, outH: 270, others: [{h: 90}]}}), then: DM({icon: 'sright', type: 9, action: '右方向', at: 120}), d: 120, lim: 250, real: true, dist: 'soon'},
+  {t: 'SA・PA に近づいた', voice: [['sa'], 'この先、休憩施設があります'], m: DM({icon: 'straight', type: 8, action: '道なり', hw: true, road: '東名高速道路'}), d: 2000},
+  {t: '料金所', voice: [['toll'], 'まもなく料金所です'], m: DM({icon: 'straight', type: 8, action: '道なり', hw: true, road: '東名高速道路'}), d: 500},
+  {t: 'オービス', voice: [['orbis'], 'この先、速度取締機があります'], m: DM({icon: 'straight', type: 8, action: '道なり', road: '国道1号'}), d: 500},
+  {t: '目的地（右側）', m: DM({icon: 'arrive', type: 5, action: '目的地'}), d: 200, lim: 250, dist: 'd200', end: true},
+];
+let demoI = -1, demoT = null, demoCnt = null;
+function demoStep(i) {
+  clearTimeout(demoT); clearInterval(demoCnt); hideJunc();
+  if (i >= DEMO.length) { demoStop(); return; }
+  demoI = i; const D = DEMO[i], m = D.m;
+  $('demoTx').textContent = `${i + 1}/${DEMO.length}　${D.t}`;
+  let d = D.d;
+  const draw = () => {
+    renderBanner(m, d, D.then ? {...D.then, at: (D.then.at || 0)} : null, true);
+    if (D.lim) showJunc(m, d, D.lim, !!D.real);
+  };
+  if (D.then) m.at = 0;
+  draw();
+  // 音声：本番と同じ組み立てで鳴らす
+  if (D.voice) announce(null, D.voice[0], false, D.voice[1]);
+  else {
+    const acts = actsFor(m), more = [];
+    let text = phrase(m, D.dist);
+    if (isJct(m) && (!hasFiles() || buffers.jct)) { more.push(acts.slice()); acts.splice(0, acts.length, 'jct'); }
+    const ln = m.lanes ? laneSay(m) : null; if (ln) { more.push([ln]); text += '。' + LANE_TXT[ln]; }
+    if (D.then) { more.push(['then'], actsFor(D.then)); text += '。その先、右方向です'; }
+    announce(D.dist, acts, D.d <= 200, text, more);
+  }
+  // 距離を少しずつ減らして見せる
+  demoCnt = setInterval(() => { d = Math.max(0, d - (D.lim ? D.lim / 25 : 40)); draw(); }, 200);
+  demoT = setTimeout(() => demoStep(i + 1), 6000);
+}
+function demoStart() {
+  if (navigating) { toast('案内中は使えません。終了してから試してください'); return; }
+  prepAudio();
+  $('setPanel').classList.add('hide');
+  document.body.classList.add('nav', 'demo'); $('navTop').classList.remove('hide'); $('search').classList.add('hide');
+  $('demoBar').classList.remove('hide');
+  demoStep(0);
+}
+function demoStop() {
+  clearTimeout(demoT); clearInterval(demoCnt); demoI = -1; hideJunc();
+  document.body.classList.remove('nav', 'demo'); $('navTop').classList.add('hide'); $('search').classList.remove('hide');
+  $('demoBar').classList.add('hide');
+}
+$('sDemo').onclick = demoStart;
+$('demoNext').onclick = () => demoStep(demoI + 1);
+$('demoEnd').onclick = demoStop;
+$('sNews').onclick = () => { $('setPanel').classList.add('hide'); showNews(); };
+// データの消去
+document.querySelector('.dels').onclick = e => {
+  const b = e.target.closest('[data-del]'); if (!b) return;
+  const k = b.dataset.del;
+  const label = {trail: '走った軌跡', recent: '履歴', favs: 'お気に入り', parked: '駐車位置', homes: '自宅・職場', all: '履歴・お気に入り・駐車位置・自宅・職場・すべての設定'}[k];
+  if (!confirm(label + 'を消しますか？（元に戻せません）')) return;
+  if (k === 'all') {
+    Object.keys(localStorage).filter(x => x.startsWith('car.')).forEach(x => localStorage.removeItem(x));
+    toast('すべて初期化しました。読み込み直します', 2000); setTimeout(() => location.reload(), 1500); return;
+  }
+  if (k === 'trail') { trail = []; trailSeg = null; trailSave(); }
+  if (k === 'recent') { recent = []; store.set('recent', recent); }
+  if (k === 'favs') { favs = []; store.set('favs', favs); }
+  if (k === 'parked') { parked = null; store.set('parked', null); }
+  if (k === 'homes') { homes = {home: null, work: null}; store.set('homes', homes); }
+  toast(label + 'を消しました', 1800);
+};
+// 車種区分
+document.querySelectorAll('#sClass button').forEach(b => b.onclick = () => {
+  carClass = b.dataset.v; store.set('carClass', carClass); renderMore();
+  if (route && !navigating) selectRoute(routes.indexOf(route) < 0 ? 0 : routes.indexOf(route), false);   // 料金の表示を出し直す
+});
+// GPS の精度
+function showAcc(a) {
+  if (a != null) lastAcc = a;
+  const el = $('accB'); el.classList.toggle('hide', !accOn || lastAcc == null);
+  if (!accOn || lastAcc == null) return;
+  el.textContent = '±' + (lastAcc >= 1000 ? (lastAcc / 1000).toFixed(1) + 'km' : Math.round(lastAcc) + 'm');
+  el.classList.toggle('mid', lastAcc > 15 && lastAcc <= 50); el.classList.toggle('bad', lastAcc > 50);
+}
+document.querySelectorAll('#sSig button').forEach(b => b.onclick = () => {
+  sigMode = +b.dataset.v; store.set('sigMode', sigMode); renderMore();
+  if (sigMode && route && !route.sigDone) enrichSignals(route);
+  if (!sigMode) $('sigPill').classList.add('hide');
+});
+$('sAddr').onchange = () => { addrOn = $('sAddr').checked; store.set('addrOn', addrOn); addrT = 0; updateAddr(true); };
+$('sTrail').onchange = () => {
+  trailOn = $('sTrail').checked; store.set('trailOn', trailOn);
+  try { map.setLayoutProperty('trail-line', 'visibility', trailOn ? 'visible' : 'none'); } catch (e) {}
+  toast(trailOn ? '走った道を記録して表示します' : '軌跡の記録と表示をやめました（記録は残っています）', 2000);
+};
+$('sAcc').onchange = () => { accOn = $('sAcc').checked; store.set('accOn', accOn); showAcc(); };
+// バックアップ（このアプリの保存内容 car.* をまとめて文字にする）
+$('bkCopy').onclick = async () => {
+  const data = {}; Object.keys(localStorage).filter(k => k.startsWith('car.')).forEach(k => data[k] = localStorage.getItem(k));
+  const txt = JSON.stringify({app: 'ko110-car-navi', ver: APP_VER, at: new Date().toISOString(), data});
+  try { await navigator.clipboard.writeText(txt); toast('コピーしました。メモアプリなどに貼り付けて保存してください', 3500); }
+  catch (e) {   // コピーできないときは、表示して自分で選んでコピー
+    $('bkBox').classList.remove('hide'); $('bkText').value = txt; $('bkText').select(); $('bkApply').classList.add('hide');
+    toast('自動でコピーできませんでした。表示された文字を長押しでコピーしてください', 4000);
+  }
+};
+$('bkRestore').onclick = async () => {
+  $('bkBox').classList.remove('hide'); $('bkApply').classList.remove('hide'); $('bkText').value = '';
+  try { const t = await navigator.clipboard.readText(); if (t && t.includes('ko110-car-navi')) $('bkText').value = t; } catch (e) {}
+  if (!$('bkText').value) $('bkText').focus();
+};
+$('bkApply').onclick = () => {
+  let j; try { j = JSON.parse($('bkText').value.trim()); } catch (e) { toast('バックアップの文字として読めませんでした', 3000); return; }
+  if (!j || j.app !== 'ko110-car-navi' || !j.data) { toast('このカーナビのバックアップではないようです', 3000); return; }
+  if (!confirm('今の内容をバックアップの内容で置き換えます。よろしいですか？')) return;
+  Object.keys(localStorage).filter(k => k.startsWith('car.')).forEach(k => localStorage.removeItem(k));
+  Object.entries(j.data).forEach(([k, v]) => { if (k.startsWith('car.')) localStorage.setItem(k, v); });
+  toast('復元しました。読み込み直します', 2000); setTimeout(() => location.reload(), 1500);
+};
 $('setClose').onclick = () => $('setPanel').classList.add('hide');
 $('setPanel').onclick = e => { if (e.target === $('setPanel')) $('setPanel').classList.add('hide'); };
 
