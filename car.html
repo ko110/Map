@@ -119,6 +119,7 @@ body.nav #poiCard{bottom:calc(var(--navbar,96px) + 12px)}
 #poiCard #pcClose{width:34px;height:34px;border-radius:50%;background:var(--card2);color:var(--ink);font-weight:900}
 #poiCard .acts{margin-top:10px}
 .res .ic.fav{background:#f59e0b;color:#fff}
+.dragPin{background:#1a6bf0 !important;color:#fff;font-size:18px;transform-origin:center;box-shadow:0 0 0 6px rgba(26,107,240,.25)}
 .fromRow{display:flex;align-items:center;gap:8px;min-height:34px}
 .fromRow .dot{flex:none;width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
 .fromRow .dot.g{background:var(--go)}.fromRow .dot.r{background:var(--hot)}
@@ -535,6 +536,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="srow"><span>ルート周辺の地図を先に保存<small>電波が弱い所でも地図が白くならないように（1回 数MB〜十数MB）</small></span><label class="tg"><input type="checkbox" id="sPre"><i></i></label></div>
   <div class="srow"><span>走った軌跡<small>実際に走った道を紫の点線で地図に残す（試走は記録しない）</small></span><label class="tg"><input type="checkbox" id="sTrail"><i></i></label></div>
   <div class="srow"><span>オービス検知（固定式）<small>地図データに登録がある所だけ・参考程度</small></span><label class="tg"><input type="checkbox" id="sOrbis"><i></i></label></div>
+  <div class="sh">東海地方のデータ<small class="snote">SA・PA・料金所・IC/JCT名・オービスを先にまとめて保存（月1回自動更新）。この範囲のルートは初回からすぐ一覧に出ます</small></div>
+  <div class="srow"><span id="regInfo">未取得</span><button class="btn sec" id="regBtn" style="flex:none;height:36px;padding:0 14px">今すぐ取得</button></div>
   <div class="sh">バックアップ<small class="snote">お気に入り・履歴・自宅・設定などを文字にしてコピーし、あとで貼り付けて戻せます</small></div>
   <div class="dels"><button class="btn sec" id="bkCopy">コピー</button><button class="btn sec" id="bkRestore">貼り付けて復元</button></div>
   <div id="bkBox" class="hide"><textarea id="bkText" placeholder="ここにバックアップの文字を貼り付け"></textarea><button class="btn pri" id="bkApply">この内容で復元する</button></div>
@@ -603,8 +606,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 57;
-const APP_NEWS = ['検索：名前の合い方と距離で並べるように（「金山駅」で遠くの地名「金山」より名古屋の金山駅が上に）', '「〇〇駅」の検索で、駅そのものも探すように', 'SA・PA一覧を速く：高速道路の区間だけを聞き、3つ同時に問い合わせ。一度調べた場所は端末に保存して次からすぐ表示', '起動時、お知らせの次に「マナーモードを解除しないと音声が鳴りません」の案内'];
+const APP_VER = 58;
+const APP_NEWS = ['ルートを指で引っぱって変えられるように：青いルートの線を長押し → 動かして離すと、そこを通るルートに（経由地として追加・削除もできます）', '東海地方（＋周辺）の SA・PA・料金所・IC/JCT名・オービスを裏でまとめて保存。この範囲は初回のルート検索からすぐ一覧に出ます（設定で状態の確認・今すぐ取得）'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1433,12 +1436,78 @@ map.on('click', () => showList(''));
     cancel();
     if (navigating || e.touches.length !== 1) return;
     const t = e.touches[0]; lp0 = [t.clientX, t.clientY];
+    if (onRouteLine(lp0)) { lpT = setTimeout(() => { lpT = null; dragStart(lp0); }, 400); return; }   // ルートの線の上：長押しで引っぱる
     lpT = setTimeout(() => { lpT = null; longPress(lp0); }, 600);
   }, {passive: true});
-  box.addEventListener('touchmove', e => { if (lpT && (e.touches.length !== 1 || Math.hypot(e.touches[0].clientX - lp0[0], e.touches[0].clientY - lp0[1]) > 10)) cancel(); }, {passive: true});
-  box.addEventListener('touchend', cancel, {passive: true});
-  box.addEventListener('touchcancel', cancel, {passive: true});
+  box.addEventListener('touchmove', e => {
+    if (drag) { e.preventDefault(); const t = e.touches[0]; dragMove([t.clientX, t.clientY]); return; }
+    if (lpT && (e.touches.length !== 1 || Math.hypot(e.touches[0].clientX - lp0[0], e.touches[0].clientY - lp0[1]) > 10)) cancel();
+  }, {passive: false});
+  box.addEventListener('touchend', e => { cancel(); if (drag) dragEnd(); }, {passive: true});
+  box.addEventListener('touchcancel', () => { cancel(); if (drag) dragEnd(true); }, {passive: true});
+  // パソコン：ルートの線を押したまま 0.4 秒 → 引っぱる
+  box.addEventListener('mousedown', e => {
+    if (navigating || e.button !== 0 || !onRouteLine([e.clientX, e.clientY])) return;
+    lp0 = [e.clientX, e.clientY]; lpT = setTimeout(() => { lpT = null; dragStart(lp0); }, 400);
+  });
+  window.addEventListener('mousemove', e => { if (drag) dragMove([e.clientX, e.clientY]); else if (lpT && Math.hypot(e.clientX - lp0[0], e.clientY - lp0[1]) > 6) cancel(); });
+  window.addEventListener('mouseup', () => { cancel(); if (drag) dragEnd(); });
   box.addEventListener('contextmenu', e => { e.preventDefault(); if (!navigating && !lpT) longPress([e.clientX, e.clientY]); });   // パソコンでは右クリック
+}
+// ===== ルートを指で引っぱって変える（案内を始める前の、ルートを選んでいる画面で）=====
+//   青いルートの線を長押し → そのまま動かす → 離した所を経由地にして、ルートを引き直す
+let drag = null;
+function xyToLL(xy) { const r = $('map').getBoundingClientRect(), ll = map.unproject([xy[0] - r.left, xy[1] - r.top]); return [+ll.lng.toFixed(6), +ll.lat.toFixed(6)]; }
+function onRouteLine(xy) {
+  if (navigating || !route || !dest || $('routeSheet').classList.contains('hide')) return false;
+  try {
+    const r = $('map').getBoundingClientRect(), x = xy[0] - r.left, y = xy[1] - r.top, d = 14;
+    return map.queryRenderedFeatures([[x - d, y - d], [x + d, y + d]], {layers: ['route-line', 'route-casing'].filter(id => map.getLayer(id))}).length > 0;
+  } catch (e) { return false; }
+}
+function dragLine(coords) {
+  try {
+    if (!map.getSource('dragline')) {
+      map.addSource('dragline', {type: 'geojson', data: lineGeo([])});
+      map.addLayer({id: 'dragline', type: 'line', source: 'dragline', layout: {'line-cap': 'round', 'line-join': 'round'},
+        paint: {'line-color': dark ? '#93c5fd' : '#1a6bf0', 'line-width': 5, 'line-dasharray': [1.2, 1.2], 'line-opacity': .9}});
+    }
+    map.getSource('dragline').setData(lineGeo(coords));
+  } catch (e) {}
+}
+function dragStart(xy) {
+  if (vias.length >= 5) { toast('経由地は5か所までです'); return; }
+  const p = xyToLL(xy), s0 = snap(p);
+  // つかんだ所の前後 約2km（短いルートは 1/4）を、点線で指につなぐ
+  const span = Math.min(2000, route.dist / 4);
+  const ptAt = d => { d = Math.max(0, Math.min(route.dist, d)); let i = route.cum.findIndex(c => c >= d); return route.coords[i < 0 ? route.coords.length - 1 : i]; };
+  drag = {along: s0.along, a: ptAt(s0.along - span), b: ptAt(s0.along + span), p};
+  try { map.dragPan.disable(); } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate(20); } catch (e) {}
+  const el = document.createElement('div'); el.className = 'viaPin dragPin'; el.textContent = '＋';
+  drag.pin = new maplibregl.Marker({element: el}).setLngLat(p).addTo(map);
+  dragLine([drag.a, p, drag.b]);
+  toast('動かして、通りたい道の上で指を離してください', 2500);
+}
+function dragMove(xy) {
+  if (!drag) return;
+  drag.p = xyToLL(xy);
+  drag.pin.setLngLat(drag.p);
+  dragLine([drag.a, drag.p, drag.b]);
+}
+async function dragEnd(cancelled) {
+  const d = drag; drag = null;
+  try { map.dragPan.enable(); } catch (e) {}
+  dragLine([]);
+  if (!d) return;
+  d.pin.remove();
+  if (cancelled || snap(d.p).dist < 30) { if (!cancelled) toast('ルートから離れた所で指を離すと、そこを通るルートに変わります', 2500); return; }
+  const v = addVia({name: '経由地', p: d.p}, d.along);
+  if (!v) return;
+  logLine(`ルートを引っぱって変更：経由地を追加（${d.p[1].toFixed(5)}, ${d.p[0].toFixed(5)}）`);
+  planRoute(dest);
+  const name = await whereIs(d.p);   // 住所を調べて名前に
+  if (name && vias.includes(v)) { v.name = name; renderVias(); }
 }
 async function longPress(xy) {
   const r = $('map').getBoundingClientRect(), ll = map.unproject([xy[0] - r.left, xy[1] - r.top]);
@@ -1913,7 +1982,10 @@ function renderVias() {
   viaPins.forEach(m => m.remove()); viaPins = [];
   vias.forEach((v, i) => {
     const el = document.createElement('div'); el.className = 'viaPin'; el.textContent = i + 1;
-    viaPins.push(new maplibregl.Marker({element: el}).setLngLat(v.p).addTo(map));
+    const mk = new maplibregl.Marker({element: el, draggable: !navigating}).setLngLat(v.p).addTo(map);
+    // 経由地のピンも、指で動かして付け直せる
+    try { mk.on('dragend', async () => { const ll = mk.getLngLat(); v.p = [+ll.lng.toFixed(6), +ll.lat.toFixed(6)]; v.name = '経由地'; renderVias(); if (dest) planRoute(dest); const n = await whereIs(v.p); if (n && vias.includes(v)) { v.name = n; renderVias(); } }); } catch (e) {}
+    viaPins.push(mk);
   });
   $('viaRows').innerHTML = vias.map((v, i) => `<div class="fromRow"><span class="dot v"></span><span class="lab">経由${vias.length > 1 ? i + 1 : ''}</span><b>${esc(v.name)}</b><button data-rm="${i}">削除</button></div>`).join('');
 }
@@ -1921,13 +1993,14 @@ $('viaRows').onclick = e => {
   const b = e.target.closest('[data-rm]'); if (!b) return;
   vias.splice(+b.dataset.rm, 1); renderVias(); if (dest) planRoute(dest);
 };
-function addVia(x) {
-  if (vias.length >= 5) { toast('経由地は5か所までです'); return; }
+function addVia(x, atAlong) {
+  if (vias.length >= 5) { toast('経由地は5か所までです'); return false; }
   const v = {name: x.name, p: x.p};
-  // 今のルートの上で近い順に並べる（ルートが無ければ最後に）
-  if (route) { const pos = q => snap(q).along; const a = pos(v.p); let i = vias.findIndex(w => pos(w.p) > a); if (i < 0) i = vias.length; vias.splice(i, 0, v); }
+  // 今のルートの上で近い順に並べる（ルートが無ければ最後に）。ドラッグのときは、つかんだ地点の位置で
+  if (route) { const pos = q => snap(q).along; const a = atAlong ?? pos(v.p); let i = vias.findIndex(w => pos(w.p) > a); if (i < 0) i = vias.length; vias.splice(i, 0, v); }
   else vias.push(v);
   renderVias();
+  return v;
 }
 async function planRoute(target) {
   dest = target;
@@ -2009,6 +2082,7 @@ function selectRoute(i, fit) {
     routes.forEach(r => r.coords.forEach(c => b.extend(c)));
     map.fitBounds(b, {padding: {top: 90, bottom: $('routeSheet').offsetHeight + 40, left: 40, right: 40}, bearing: 0, pitch: 0, duration: 800});
   }
+  if (!store.get('dragHint', false)) { store.set('dragHint', true); setTimeout(() => toast('ヒント：青いルートの線を長押しして動かすと、通る道を変えられます', 4500), 1500); }
   const etc = etcEstimate(route);
   $('rtInfo').innerHTML = `<b>${fmtTime(route.time)}</b><span>${fmtDist(route.dist)}・${fmtClock(route.time)} 到着</span>`
     + (etc ? `<em class="tag">ETC概算 約${etc.yen.toLocaleString()}円（${carClass === 'kei' ? '軽' : '普通車'}・目安）</em>` : route.toll ? '<em class="tag">有料道路あり</em>' : '');
@@ -2073,11 +2147,11 @@ $('rtClose').onclick = () => {
 // ===== 高速道路：前方の SA・PA と JCT・IC の名前（OpenStreetMap / Overpass）=====
 const OV = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 let ovErr = '';
-async function overpass(q, get = false) {
+async function overpass(q, get = false, tmo = 20000) {
   const acs = [];
   const one = async url => {
     const ac = new AbortController(); acs.push(ac);
-    const tm = setTimeout(() => ac.abort(), 20000);
+    const tm = setTimeout(() => ac.abort(), tmo);
     try {
       const res = get ? await fetch(url + '?data=' + encodeURIComponent(q), {signal: ac.signal})
         : await fetch(url, {method: 'POST', body: 'data=' + encodeURIComponent(q), signal: ac.signal, headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}});
@@ -2103,10 +2177,73 @@ function ovcPut(k, e) {
 }
 const cellOf = c => Math.floor(c[1] / CELL) + '_' + Math.floor(c[0] / CELL);
 function cellBox(k, pad = 0.004) { const [y, x] = k.split('_').map(Number); return `(${(y * CELL - pad).toFixed(4)},${(x * CELL - pad).toFixed(4)},${((y + 1) * CELL + pad).toFixed(4)},${((x + 1) * CELL + pad).toFixed(4)})`; }
+// ===== 東海地方（＋周辺）の SA・PA・料金所・IC/JCT・オービスを、まとめて端末に保存 =====
+//   範囲：南 33.4〜北 36.7、西 135.4〜東 139.3（愛知・岐阜・三重・静岡と、長野・滋賀・京都・奈良・大阪・福井・石川・山梨の一部）
+const REG = {s: 33.4, w: 135.4, n: 36.7, e: 139.3}, REG_DAYS = 30;
+let reg = null, regIdx = null, regBusy = false;
+try { reg = JSON.parse(localStorage.getItem('car.region') || 'null'); } catch (e) { reg = null; }
+const inReg = c => c[1] > REG.s + .01 && c[1] < REG.n - .01 && c[0] > REG.w + .01 && c[0] < REG.e - .01;
+function regCellOk(k) { const [y, x] = k.split('_').map(Number); return !!regIdx && inReg([x * CELL, y * CELL]) && inReg([(x + 1) * CELL, (y + 1) * CELL]); }
+function buildRegIdx() {
+  regIdx = null; if (!reg || !reg.e) return;
+  const m = new Map();
+  for (const e of reg.e) {
+    // 余白（約400m）で隣のマスにも入れる
+    for (const dy of [-.004, .004]) for (const dx of [-.004, .004]) {
+      const k = cellOf([e.lon + dx, e.lat + dy]);
+      const a = m.get(k) || []; if (!a.includes(e)) a.push(e); m.set(k, a);
+    }
+  }
+  regIdx = m;
+}
+buildRegIdx();
+function regInfo() {
+  const el = $('regInfo'); if (!el) return;
+  if (regBusy) { el.textContent = '取得中…（1分ほどかかることがあります）'; return; }
+  if (!reg) { el.textContent = '未取得'; return; }
+  const c = k => reg.e.filter(e => k(e.tags)).length;
+  el.innerHTML = `${new Date(reg.t).toLocaleDateString('ja-JP')} 取得<small>SA・PA ${c(t => /services|rest_area/.test(t.highway || ''))}・料金所 ${c(t => t.barrier === 'toll_booth')}・IC/JCT ${c(t => t.highway === 'motorway_junction')}・オービス ${c(t => t.highway === 'speed_camera')}</small>`;
+}
+async function fetchRegion(manual) {
+  if (regBusy) return; regBusy = true; regInfo();
+  const t0 = Date.now();
+  logLine('東海地方のデータ：取得開始');
+  try {
+    const bb = `${REG.s},${REG.w},${REG.n},${REG.e}`;
+    const j = await overpass(`[out:json][timeout:180][bbox:${bb}];(nwr["highway"~"^(services|rest_area)$"];node["highway"~"^(speed_camera|motorway_junction)$"];node["barrier"="toll_booth"];);out center tags;`, false, 200000);
+    const e = [];
+    for (const el of j.elements) {
+      const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if (lat == null) continue;
+      const t = el.tags || {}, tg = {};
+      ['highway', 'barrier', 'name', 'name:ja', 'ref'].forEach(k => { if (t[k]) tg[k] = t[k]; });
+      e.push({id: el.type[0] + el.id, lat: +lat.toFixed(6), lon: +lon.toFixed(6), tags: tg});
+    }
+    reg = {t: Date.now(), e};
+    try { localStorage.setItem('car.region', JSON.stringify(reg)); } catch (e2) { logLine('東海地方のデータ：端末に保存できませんでした（容量）'); }
+    buildRegIdx();
+    logLine(`東海地方のデータ：${e.length}件を保存（${Math.round((Date.now() - t0) / 1000)}秒）`);
+    if (manual) toast(`東海地方のデータを保存しました（${e.length}件）`, 3000);
+  } catch (e) {
+    logLine('東海地方のデータ：取得失敗（' + ovErr + '）');
+    if (manual) toast('取得できませんでした。電波の良い所でもう一度お試しください', 3500);
+    store.set('regTry', Date.now());
+  } finally { regBusy = false; regInfo(); }
+}
+// 起動から少し待って、案内中でなければ裏で取得（無い・30日以上前のとき。失敗したら6時間あける）
+setTimeout(() => {
+  if (navigating || (reg && Date.now() - reg.t < REG_DAYS * 864e5)) return;
+  if (Date.now() - (store.get('regTry', 0)) < 6 * 3600e3) return;
+  fetchRegion(false);
+}, 8000);
+$('regBtn').onclick = () => fetchRegion(true);
 // マスの一覧を Overpass に聞く（25マスずつ、最大3つ同時）。返り値：マス→要素
 async function ovCells(cells, kind) {
   const out = new Map(), need = [];
-  for (const k of cells) { const c = ovcGet(kind + k); if (c) out.set(k, c); else need.push(k); }
+  const want = kind === 'a' ? t => /^(services|rest_area|speed_camera)$/.test(t.highway || '') : t => t.highway === 'speed_camera';
+  for (const k of cells) {
+    if (regCellOk(k)) { out.set(k, (regIdx.get(k) || []).filter(e => want(e.tags))); continue; }   // 東海地方のデータから（通信なし）
+    const c = ovcGet(kind + k); if (c) out.set(k, c); else need.push(k);
+  }
   const stmt = kind === 'a' ? bb => `nwr["highway"~"^(services|rest_area)$"]${bb};node["highway"="speed_camera"]${bb};` : bb => `node["highway"="speed_camera"]${bb};`;
   const chunks = []; for (let i = 0; i < need.length; i += 25) chunks.push(need.slice(i, i + 25));
   let fail = null;
@@ -2243,6 +2380,12 @@ async function enrichHighway(rt) {
   if (pts.length < 2) return;
   const CH = 50, els = new Map();     // 約15km ずつ
   let ok = 0;
+  if (regIdx && pts.every(inReg)) {   // 東海地方のデータがあれば、通信せずにそこから
+    const ks = new Set(pts.map(cellOf));
+    ks.forEach(k => (regIdx.get(k) || []).forEach(e => { if (e.tags.barrier === 'toll_booth' || e.tags.highway === 'motorway_junction') els.set(e.id, e); }));
+    ok = Math.ceil((pts.length - 1) / CH);
+    logLine(`JCT名・料金所：東海地方のデータから（${els.size}件）`);
+  } else
   for (let k = 0; k < pts.length - 1; k += CH) {
     const line = pts.slice(k, k + CH + 1).map(p => p[1].toFixed(5) + ',' + p[0].toFixed(5)).join(',');
     const q = `[out:json][timeout:25];(node["highway"="motorway_junction"](around:40,${line});node["barrier"="toll_booth"](around:80,${line}););out center tags;`;
@@ -3059,6 +3202,7 @@ let sigMode = store.get('sigMode', 1), addrOn = store.get('addrOn', true);
 let carClass = store.get('carClass', 'std'), accOn = store.get('accOn', true), lastAcc = null;   // 車種区分・GPS の精度の表示
 let banSize = store.get('banSize', 'm'), tzAmt = store.get('tzAmt', 0.8), restOn = store.get('restOn', true);
 function renderMore() {
+  try { regInfo(); } catch (e) {}
   document.body.classList.toggle('bsz-s', banSize === 's'); document.body.classList.toggle('bsz-l', banSize === 'l');
   document.querySelectorAll('#sBan button').forEach(b => b.classList.toggle('on', b.dataset.v === banSize));
   document.querySelectorAll('#sTZ button').forEach(b => b.classList.toggle('on', +b.dataset.v === tzAmt));
