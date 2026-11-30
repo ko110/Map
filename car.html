@@ -354,6 +354,9 @@ body.nav #addrPill,body.sheeton #addrPill,body.reson #addrPill{display:none}
 .me svg{filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
 .pin{width:30px;height:42px}
 
+#regPill{position:fixed;z-index:41;left:50%;transform:translateX(-50%);top:calc(var(--top) + 150px);width:min(340px,calc(100% - 32px));background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:14px;padding:10px 14px;font-size:13px;font-weight:700;line-height:1.45}
+#regPill small{display:block;color:var(--sub);font-weight:500;font-size:12px}
+body.nav #regPill{display:none}
 #toast{position:fixed;z-index:40;left:50%;transform:translateX(-50%);bottom:calc(var(--bot) + 160px);background:rgba(15,23,42,.92);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:calc(100% - 32px);text-align:center;transition:opacity .2s}
 #toast.off{opacity:0;pointer-events:none}
 #dlAsk{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:20px}
@@ -606,12 +609,13 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <div id="news" class="hide"></div>
 <button id="upd" class="hide"></button>
 <div id="toast" class="off"></div>
+<div id="regPill" class="hide"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 59;
-const APP_NEWS = ['設定画面が横にはみ出して、左側が見えなくなることがあったのを修正', '起動時のマナーモードの案内が、すぐ閉じてしまわないように', 'ルートを指で引っぱって変えられるように：青いルートの線を長押し → 動かして離す', '東海地方（＋周辺）の SA・PA・料金所などを裏でまとめて保存し、初回からすぐ一覧に'];
+const APP_VER = 60;
+const APP_NEWS = ['ルートの引っぱり変更を改良：指の下の道路に吸い付いて光り、道の名前を表示。離すと「その道の上を・その向きに・止まらずに通る」経由地にするので、狙った道（例：国道1号）に乗りやすく', '東海地方のデータ：取得中は経過秒数つきの表示を出すように。設定には取得した日時（時刻まで）を表示', '途中でアプリを閉じて取得が止まったときは、次に開いたときにすぐやり直す'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1471,6 +1475,38 @@ function onRouteLine(xy) {
     return map.queryRenderedFeatures([[x - d, y - d], [x + d, y + d]], {layers: ['route-line', 'route-casing'].filter(id => map.getLayer(id))}).length > 0;
   } catch (e) { return false; }
 }
+// 指を離した点を、地図に描かれている一番近い道路の上に寄せる（太い道を少し優先）
+const VCLS = {motorway: ['motorway', 'motorway'], trunk: ['trunk', 'trunk'], primary: ['primary', 'primary'], secondary: ['secondary', 'secondary'],
+  tertiary: ['tertiary', 'tertiary'], minor: ['residential', 'unclassified'], service: ['service_other', 'service_other']};
+const CBONUS = {motorway: 10, trunk: 10, primary: 7, secondary: 4, tertiary: 2};
+function snapRoad(ll) {
+  try {
+    const r = $('map').getBoundingClientRect(), pt = map.project(ll), d = 28;
+    const layers = (map.getStyle().layers || []).filter(l => l['source-layer'] === 'transportation' && l.type === 'line' && !/casing|outline|path|rail|transit|ferry|aeroway/.test(l.id)).map(l => l.id);
+    const fs = map.queryRenderedFeatures([[pt.x - d, pt.y - d], [pt.x + d, pt.y + d]], {layers});
+    let best = null;
+    for (const f of fs) {
+      const c = f.properties.class; if (!VCLS[c]) continue;
+      const g = f.geometry, lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+      for (const ln of lines) for (let i = 0; i < ln.length - 1; i++) {
+        const a = map.project(ln[i]), b = map.project(ln[i + 1]), dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+        const t = Math.max(0, Math.min(1, L2 ? ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / L2 : 0));
+        const px = Math.hypot(a.x + dx * t - pt.x, a.y + dy * t - pt.y), score = px - (CBONUS[c] || 0);
+        if (!best || score < best.score) best = {score, px, cls: c, a: ln[i], b: ln[i + 1], t, f, name: f.properties.name || f.properties.ref || ''};
+      }
+    }
+    if (!best || best.px > d) return null;
+    const p = [+(best.a[0] + (best.b[0] - best.a[0]) * best.t).toFixed(6), +(best.a[1] + (best.b[1] - best.a[1]) * best.t).toFixed(6)];
+    return {p, cls: best.cls, brg: bearingOf(best.a, best.b), name: best.name, ref: best.f.properties.ref || '', geom: best.f.geometry};
+  } catch (e) { return null; }
+}
+// ドラッグで足した経由地の情報（Valhalla に「止まらずに通る・この種類の道・この向き」と伝える）
+function viaFromSnap(sn, p0, dir) {
+  if (!sn) return {name: '経由地', p: p0, drag: true};
+  let h = sn.brg; const diff = x => Math.abs(((x - dir) + 540) % 360 - 180);
+  if (dir != null && diff(h) > diff((h + 180) % 360)) h = (h + 180) % 360;   // 道の向きは、ルートの進む向きに近い方
+  return {name: sn.name ? (sn.ref && !sn.name.includes(sn.ref) ? sn.name + '（' + sn.ref + '）' : sn.name) : '経由地', p: sn.p, drag: true, heading: Math.round(h), rc: VCLS[sn.cls]};
+}
 function dragLine(coords) {
   try {
     if (!map.getSource('dragline')) {
@@ -1479,6 +1515,16 @@ function dragLine(coords) {
         paint: {'line-color': dark ? '#93c5fd' : '#1a6bf0', 'line-width': 5, 'line-dasharray': [1.2, 1.2], 'line-opacity': .9}});
     }
     map.getSource('dragline').setData(lineGeo(coords));
+  } catch (e) {}
+}
+function dragRoad(geom) {
+  try {
+    if (!map.getSource('dragroad')) {
+      map.addSource('dragroad', {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
+      map.addLayer({id: 'dragroad', type: 'line', source: 'dragroad', layout: {'line-cap': 'round', 'line-join': 'round'},
+        paint: {'line-color': '#22d3ee', 'line-width': 10, 'line-opacity': .55}});
+    }
+    map.getSource('dragroad').setData(geom ? {type: 'Feature', properties: {}, geometry: geom} : {type: 'FeatureCollection', features: []});
   } catch (e) {}
 }
 function dragStart(xy) {
@@ -1498,18 +1544,28 @@ function dragStart(xy) {
 function dragMove(xy) {
   if (!drag) return;
   drag.p = xyToLL(xy);
-  drag.pin.setLngLat(drag.p);
-  dragLine([drag.a, drag.p, drag.b]);
+  // 指の下の道路に吸い付かせて、その道を光らせる
+  const now = Date.now();
+  if (!drag.ts || now - drag.ts > 60) { drag.ts = now; drag.sn = snapRoad(drag.p); dragRoad(drag.sn && drag.sn.geom);
+    const nm = drag.sn && (drag.sn.name || drag.sn.ref); if (nm !== drag.nm) { drag.nm = nm; toast(nm ? nm + ' を通る' : '道路の上で指を離してください', 0); } }
+  const q = drag.sn ? drag.sn.p : drag.p;
+  drag.pin.setLngLat(q);
+  dragLine([drag.a, q, drag.b]);
 }
 async function dragEnd(cancelled) {
   const d = drag; drag = null;
   try { map.dragPan.enable(); } catch (e) {}
   dragLine([]);
+  dragRoad(null); toast('');
   if (!d) return;
   d.pin.remove();
-  if (cancelled || snap(d.p).dist < 30) { if (!cancelled) toast('ルートから離れた所で指を離すと、そこを通るルートに変わります', 2500); return; }
-  const v = addVia({name: '経由地', p: d.p}, d.along);
+  const sn = snapRoad(d.p), pp = sn ? sn.p : d.p;
+  if (cancelled || snap(pp).dist < 30) { if (!cancelled) toast('ルートから離れた所で指を離すと、そこを通るルートに変わります', 2500); return; }
+  const vx = viaFromSnap(sn, d.p, bearingOf(d.a, d.b));
+  const v = addVia(vx, d.along);
   if (!v) return;
+  Object.assign(v, {drag: true, heading: vx.heading, rc: vx.rc});
+  if (vx.name !== '経由地') { planRoute(dest); logLine(`ルートを引っぱって変更：${vx.name}（${vx.rc ? vx.rc[0] : '?'}・向き${vx.heading ?? '-'}°）`); return; }
   logLine(`ルートを引っぱって変更：経由地を追加（${d.p[1].toFixed(5)}, ${d.p[0].toFixed(5)}）`);
   planRoute(dest);
   const name = await whereIs(d.p);   // 住所を調べて名前に
@@ -1696,11 +1752,26 @@ function encode6(pts) {   // 経度緯度の並び → Valhalla の線の文字�
   return out;
 }
 async function fetchValhalla(from, to, alts, vs = []) {
-  const body = {locations: [from, ...vs.map(v => v.p), to].map(p => ({lat: p[1], lon: p[0]})), costing: 'auto',
+  // 引っぱって足した経由地は「止まらずに通る点（Uターンしない）」＋「その道の種類・向き」で、狙った道に乗るように
+  const vloc = (v, loose) => {
+    const o = {lat: v.p[1], lon: v.p[0]};
+    if (!v.drag) return o;
+    o.type = 'through';
+    if (!loose) { if (v.heading != null) { o.heading = v.heading; o.heading_tolerance = 60; } if (v.rc) o.search_filter = {min_road_class: v.rc[0], max_road_class: v.rc[1]}; }
+    return o;
+  };
+  const mkBody = loose => ({locations: [{lat: from[1], lon: from[0]}, ...vs.map(v => vloc(v, loose)), {lat: to[1], lon: to[0]}], costing: 'auto',
     costing_options: {auto: {use_highways: opt.noHw ? 0 : 1, use_tolls: opt.noToll ? 0 : 1}},
-    directions_options: {units: 'kilometers'}, alternates: alts && !vs.length ? 2 : 0};   // 経由地があるときは別ルートは出ない
-  const res = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(body)));
-  const j = await res.json();
+    directions_options: {units: 'kilometers'}, alternates: alts && !vs.length ? 2 : 0});
+  let body = mkBody(false), res, j;
+  res = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(body)));
+  j = await res.json();
+  if (!j.trip && vs.some(v => v.drag)) {   // 道の種類・向きの指定で見つからなければ、指定をゆるめてもう一度
+    logLine('経由地の道の指定でルートが出ないため、指定をゆるめて再検索（' + (j.error || res.status) + '）');
+    await rateWait(); body = mkBody(true);
+    res = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(body)));
+    j = await res.json();
+  }
   if (!j.trip) throw new Error(j.error || 'Valhalla ' + res.status);
   const list = [j.trip, ...(j.alternates || []).map(a => a.trip)].filter(Boolean).map(parseTrip);
   list[0].req = body;       // 1本目だけ、同じ条件で車線の情報を取り直せる
@@ -1990,7 +2061,9 @@ function renderVias() {
     const el = document.createElement('div'); el.className = 'viaPin'; el.textContent = i + 1;
     const mk = new maplibregl.Marker({element: el, draggable: !navigating}).setLngLat(v.p).addTo(map);
     // 経由地のピンも、指で動かして付け直せる
-    try { mk.on('dragend', async () => { const ll = mk.getLngLat(); v.p = [+ll.lng.toFixed(6), +ll.lat.toFixed(6)]; v.name = '経由地'; renderVias(); if (dest) planRoute(dest); const n = await whereIs(v.p); if (n && vias.includes(v)) { v.name = n; renderVias(); } }); } catch (e) {}
+    try { mk.on('dragend', async () => { const ll = mk.getLngLat(), p0 = [+ll.lng.toFixed(6), +ll.lat.toFixed(6)];
+      const sn = snapRoad(p0), vx = viaFromSnap(sn, p0, v.heading ?? null); Object.assign(v, {p: vx.p, name: vx.name, drag: true, heading: vx.heading, rc: vx.rc}); renderVias();
+      if (vx.name !== '経由地') { if (dest) planRoute(dest); return; } if (dest) planRoute(dest); const n = await whereIs(v.p); if (n && vias.includes(v)) { v.name = n; renderVias(); } }); } catch (e) {}
     viaPins.push(mk);
   });
   $('viaRows').innerHTML = vias.map((v, i) => `<div class="fromRow"><span class="dot v"></span><span class="lab">経由${vias.length > 1 ? i + 1 : ''}</span><b>${esc(v.name)}</b><button data-rm="${i}">削除</button></div>`).join('');
@@ -2002,6 +2075,7 @@ $('viaRows').onclick = e => {
 function addVia(x, atAlong) {
   if (vias.length >= 5) { toast('経由地は5か所までです'); return false; }
   const v = {name: x.name, p: x.p};
+  if (x.drag) Object.assign(v, {drag: true, heading: x.heading, rc: x.rc});
   // 今のルートの上で近い順に並べる（ルートが無ければ最後に）。ドラッグのときは、つかんだ地点の位置で
   if (route) { const pos = q => snap(q).along; const a = atAlong ?? pos(v.p); let i = vias.findIndex(w => pos(w.p) > a); if (i < 0) i = vias.length; vias.splice(i, 0, v); }
   else vias.push(v);
@@ -2208,11 +2282,22 @@ function regInfo() {
   if (regBusy) { el.textContent = '取得中…（1分ほどかかることがあります）'; return; }
   if (!reg) { el.textContent = '未取得'; return; }
   const c = k => reg.e.filter(e => k(e.tags)).length;
-  el.innerHTML = `${new Date(reg.t).toLocaleDateString('ja-JP')} 取得<small>SA・PA ${c(t => /services|rest_area/.test(t.highway || ''))}・料金所 ${c(t => t.barrier === 'toll_booth')}・IC/JCT ${c(t => t.highway === 'motorway_junction')}・オービス ${c(t => t.highway === 'speed_camera')}</small>`;
+  el.innerHTML = `${new Date(reg.t).toLocaleString('ja-JP', {year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'})} 取得<small>SA・PA ${c(t => /services|rest_area/.test(t.highway || ''))}・料金所 ${c(t => t.barrier === 'toll_booth')}・IC/JCT ${c(t => t.highway === 'motorway_junction')}・オービス ${c(t => t.highway === 'speed_camera')}</small>`;
+}
+let regHid = false;
+document.addEventListener('visibilitychange', () => { if (document.hidden && regBusy) regHid = true; });
+function regPill(html, ms) {
+  const el = $('regPill'); clearTimeout(regPill.t);
+  if (!html) { el.classList.add('hide'); return; }
+  el.innerHTML = html; el.classList.remove('hide');
+  if (ms) regPill.t = setTimeout(() => el.classList.add('hide'), ms);
 }
 async function fetchRegion(manual) {
-  if (regBusy) return; regBusy = true; regInfo();
+  if (regBusy) return; regBusy = true; regHid = false; regInfo();
   const t0 = Date.now();
+  // 取得中の表示（経過秒数つき）。アプリを閉じると止まってしまうので、開いたままにしてもらう
+  const tick = () => regPill(`📥 東海地方の SA・PA・料金所のデータを取得中… ${Math.round((Date.now() - t0) / 1000)}秒<small>1分ほどかかります。このまま開いておいてください（地図は普通に使えます）</small>`);
+  tick(); const iv = setInterval(tick, 1000);
   logLine('東海地方のデータ：取得開始');
   try {
     const bb = `${REG.s},${REG.w},${REG.n},${REG.e}`;
@@ -2228,12 +2313,15 @@ async function fetchRegion(manual) {
     try { localStorage.setItem('car.region', JSON.stringify(reg)); } catch (e2) { logLine('東海地方のデータ：端末に保存できませんでした（容量）'); }
     buildRegIdx();
     logLine(`東海地方のデータ：${e.length}件を保存（${Math.round((Date.now() - t0) / 1000)}秒）`);
-    if (manual) toast(`東海地方のデータを保存しました（${e.length}件）`, 3000);
+    clearInterval(iv);
+    regPill(`✅ 東海地方のデータを保存しました（${e.length}件・${Math.round((Date.now() - t0) / 1000)}秒）`, 3500);
   } catch (e) {
-    logLine('東海地方のデータ：取得失敗（' + ovErr + '）');
-    if (manual) toast('取得できませんでした。電波の良い所でもう一度お試しください', 3500);
-    store.set('regTry', Date.now());
-  } finally { regBusy = false; regInfo(); }
+    clearInterval(iv);
+    logLine('東海地方のデータ：取得失敗（' + ovErr + '）' + (regHid ? '・途中でアプリが裏に回ったため' : ''));
+    regPill(regHid ? '⚠️ 途中でアプリを閉じたため、取得できませんでした<small>次に開いたときに、もう一度取得します</small>'
+      : '⚠️ 東海地方のデータを取得できませんでした<small>' + (manual ? '電波の良い所でもう一度お試しください' : '6時間以上たってから開いたときに、もう一度試します') + '</small>', 5000);
+    if (!regHid) store.set('regTry', Date.now());   // 閉じて止まっただけなら、次に開いたときにすぐやり直す
+  } finally { clearInterval(iv); regBusy = false; regInfo(); }
 }
 // 起動から少し待って、案内中でなければ裏で取得（無い・30日以上前のとき。失敗したら6時間あける）
 setTimeout(() => {
