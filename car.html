@@ -603,8 +603,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 50;
-const APP_NEWS = ['地図の見た目を運転用に調整：道の格（高速・国道・県道・一般道）の色と太さ・縁取りをはっきり、IC の出入口は細め、トンネルは薄く', '案内ルートを太く・縁取り＋影で埋もれにくく（夜は眩しくない色）', '細かい地名・細い道の名前・歩道は近くで見たときだけ。ルート上の IC・JCT・SA/PA の名前は地図に表示'];
+const APP_VER = 51;
+const APP_NEWS = ['夜モードの地図を見やすく：背景は深いネイビー、一般道は明るい灰色、国道はオレンジ・県道は黄土色・高速は緑で色分け', '夜の文字を明るい白に濃紺の縁取りで読みやすく'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -705,11 +705,12 @@ const PAL = {
     mi: '#ffffff', miC: '#c2cbd6', sv: '#f8fafc', svC: '#d3dae2', path: '#b9c2cd', rail: '#9aa3ae',
     label: '#1e293b', halo: '#ffffff', minor: '#64748b', haloW: 1.8,
     r: '#1a6bf0', rC: '#ffffff', rS: '#0b2f73', ra: '#0f4fcf', alt: '#8f9bab', tunnel: .5},
-  night: {bg: '#0a0f1a', water: '#0c2238', green: '#0f2318', greenOp: .5, land: .25,
-    mw: '#1fbf8f', mwC: '#0b4d3a', tr: '#d98a1f', trC: '#6b3c06', pr: '#b8a14e', prC: '#4a4220', se: '#5b6576', seC: '#1b2230',
-    mi: '#3b4454', miC: '#151b26', sv: '#2c3442', svC: '#121722', path: '#2a313d', rail: '#2b3340',
-    label: '#d5dde8', halo: '#0a0f1a', minor: '#8391a6', haloW: 1.6,
-    r: '#4d9bff', rC: '#0d2a5c', rS: '#000000', ra: '#2f7ff5', alt: '#56627a', tunnel: .45},
+  // 夜：真っ黒にせず深いネイビー。一般道は背景よりはっきり明るい灰色、国道はオレンジ・県道は黄土色・高速は緑で色分け。文字は明るく、濃紺の縁取り
+  night: {bg: '#141b29', water: '#132c47', green: '#18291f', greenOp: .55, land: .3,
+    mw: '#10b981', mwC: '#064e3b', tr: '#e8900f', trC: '#6b3d05', pr: '#d6a93a', prC: '#5a4612', se: '#475569', seC: '#0b111c',
+    mi: '#334155', miC: '#0b111c', sv: '#2b3647', svC: '#0d131e', path: '#2a3446', rail: '#3a4558',
+    label: '#e2e8f0', halo: '#0b1220', minor: '#c3ccd8', haloW: 2,
+    r: '#4d9bff', rC: '#0d2a5c', rS: '#000000', ra: '#2f7ff5', alt: '#64748b', tunnel: .55},
 };
 const cls = ['get', 'class'];
 const isRamp = ['==', ['get', 'ramp'], 1];
@@ -761,8 +762,9 @@ function customize() {
         if (tf && /name/.test(JSON.stringify(tf))) map.setLayoutProperty(id, 'text-field', ['coalesce', ['get', 'name:ja'], ['get', 'name']]);
         const major = /motorway|trunk|primary|city|town|state|country|ref|shield/.test(id);
         if (sl === 'transportation_name' || sl === 'place' || sl === 'water_name') {
-          map.setPaintProperty(id, 'text-color', sl === 'water_name' ? (dark ? '#6f9ac2' : '#3d6f99') : major ? P.label : P.minor);
+          map.setPaintProperty(id, 'text-color', sl === 'water_name' ? (dark ? '#8cb8e0' : '#3d6f99') : major ? P.label : P.minor);
           map.setPaintProperty(id, 'text-halo-color', P.halo); map.setPaintProperty(id, 'text-halo-width', P.haloW);
+          map.setPaintProperty(id, 'text-opacity', 1); map.setPaintProperty(id, 'text-halo-blur', .3);
         }
         // 細かい地名（丁目・字など）と細い道の名前は、近くで見たときだけ
         if (sl === 'place' && /village|hamlet|suburb|neighbourhood|quarter|other|isolated/.test(id)) map.setLayerZoomRange(id, 14, 24);
