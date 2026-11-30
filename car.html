@@ -603,8 +603,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 49;
-const APP_NEWS = ['豆知識に「観光・遊び」：地図データの観光・遊びのスポットと Wikipedia の観光系の記事を合わせて表示（重なりは1つに）', '「すべての記事」に切り替えると、これまでどおり Wikipedia の記事をすべて表示'];
+const APP_VER = 50;
+const APP_NEWS = ['地図の見た目を運転用に調整：道の格（高速・国道・県道・一般道）の色と太さ・縁取りをはっきり、IC の出入口は細め、トンネルは薄く', '案内ルートを太く・縁取り＋影で埋もれにくく（夜は眩しくない色）', '細かい地名・細い道の名前・歩道は近くで見たときだけ。ルート上の IC・JCT・SA/PA の名前は地図に表示'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -696,24 +696,42 @@ map.addControl(new maplibregl.ScaleControl({maxWidth: 100, unit: 'metric'}), 'bo
 { const sc = document.querySelector('.maplibregl-ctrl-scale'); if (sc) $('zoomBox').appendChild(sc); }   // ＋ボタンの上に移す
 
 // 運転中に見やすいよう、道路の色と太さ・背景を書き換える
+// ===== 地図の見た目（運転用）=====
+//  道の格：高速（緑）＞ 国道（オレンジ）＞ 主要地方道・県道（黄）＞ 2車線の道（白・灰の縁）＞ 細い道（細く・控えめ）
+//  昼：明るい車内でも見えるよう、背景をやや灰色にして白い道の縁をはっきり。夜：背景を暗く、細い道は沈めて、案内ルートと主要道だけ目立たせる
 const PAL = {
-  day: {bg: '#eef1f4', water: '#bcd4e8', mw: '#0ea371', mwC: '#065f46', tr: '#f59e0b', trC: '#b45309', pr: '#ffffff', prC: '#94a3b8',
-    se: '#ffffff', seC: '#cbd5e1', mi: '#ffffff', miC: '#d6dde6', rail: '#a3acb9', label: '#1e293b', halo: '#ffffff'},
-  night: {bg: '#0b1220', water: '#0d2840', mw: '#22d3ee', mwC: '#0e7490', tr: '#fbbf24', trC: '#92400e', pr: '#e2e8f0', prC: '#475569',
-    se: '#94a3b8', seC: '#334155', mi: '#475569', miC: '#1e293b', rail: '#334155', label: '#e2e8f0', halo: '#0b1220'},
+  day: {bg: '#e8ecf0', water: '#b5d0e6', green: '#cfe5cf', greenOp: .45, land: .2,
+    mw: '#16a571', mwC: '#0b5a3e', tr: '#f5a524', trC: '#a75a06', pr: '#ffe27a', prC: '#b79318', se: '#ffffff', seC: '#9aa7b6',
+    mi: '#ffffff', miC: '#c2cbd6', sv: '#f8fafc', svC: '#d3dae2', path: '#b9c2cd', rail: '#9aa3ae',
+    label: '#1e293b', halo: '#ffffff', minor: '#64748b', haloW: 1.8,
+    r: '#1a6bf0', rC: '#ffffff', rS: '#0b2f73', ra: '#0f4fcf', alt: '#8f9bab', tunnel: .5},
+  night: {bg: '#0a0f1a', water: '#0c2238', green: '#0f2318', greenOp: .5, land: .25,
+    mw: '#1fbf8f', mwC: '#0b4d3a', tr: '#d98a1f', trC: '#6b3c06', pr: '#b8a14e', prC: '#4a4220', se: '#5b6576', seC: '#1b2230',
+    mi: '#3b4454', miC: '#151b26', sv: '#2c3442', svC: '#121722', path: '#2a313d', rail: '#2b3340',
+    label: '#d5dde8', halo: '#0a0f1a', minor: '#8391a6', haloW: 1.6,
+    r: '#4d9bff', rC: '#0d2a5c', rS: '#000000', ra: '#2f7ff5', alt: '#56627a', tunnel: .45},
 };
 const cls = ['get', 'class'];
+const isRamp = ['==', ['get', 'ramp'], 1];
 function roadColor(P, casing) {
   return ['match', cls,
     'motorway', casing ? P.mwC : P.mw, 'trunk', casing ? P.trC : P.tr, 'primary', casing ? P.prC : P.pr,
-    ['secondary', 'tertiary'], casing ? P.seC : P.se, ['rail', 'transit'], P.rail,
-    casing ? P.miC : P.mi];
+    ['secondary', 'tertiary'], casing ? P.seC : P.se, ['minor', 'residential', 'unclassified'], casing ? P.miC : P.mi,
+    ['service', 'track'], casing ? P.svC : P.sv, ['path', 'pedestrian', 'footway', 'cycleway', 'bridleway', 'steps'], P.path,
+    ['rail', 'transit'], P.rail, casing ? P.miC : P.mi];
 }
-function roadWidth(e) {   // e：外枠のぶんの太さ
-  const w = (mw, tr, pr, se, te, mi, sv) => ['match', cls, 'motorway', mw + e, 'trunk', tr + e, 'primary', pr + e, 'secondary', se + e, 'tertiary', te + e,
-    ['minor', 'residential', 'unclassified'], mi + e, 'service', sv + e, ['rail', 'transit'], 1, 0.8 + e * .3];
-  return ['interpolate', ['exponential', 1.5], ['zoom'], 8, w(1.6, 1.2, .8, .4, .3, .2, .1), 12, w(4, 3.2, 2.4, 1.6, 1.2, .6, .3),
-    15, w(11, 9, 7, 5, 4, 2.6, 1.2), 18, w(26, 22, 18, 14, 12, 8, 4)];
+// 太さ：[高速, 国道, 主要, 2車線, 3級, 細い道, 私道など, 歩道]。縁取りは中身より一回り太く（ズームに合わせて増やす）
+const RW = {8: [1.8, 1.4, .9, .5, .4, .2, 0, 0], 12: [4.2, 3.4, 2.6, 1.8, 1.4, .7, .3, .2], 15: [12, 10, 8, 5.5, 4.5, 3, 1.4, .8], 18: [28, 24, 20, 15, 13, 9, 4, 2]};
+const CW = {8: .6, 12: 1.2, 15: 2.4, 18: 4};   // 縁取りの幅（片側の合計）
+function roadWidth(casing) {
+  const at = z => {
+    const w = RW[z], e = casing ? CW[z] : 0;
+    const m = ['match', cls, 'motorway', w[0] + e, 'trunk', w[1] + e, 'primary', w[2] + e, 'secondary', w[3] + e, 'tertiary', w[4] + e,
+      ['minor', 'residential', 'unclassified'], w[5] + e, ['service', 'track'], w[6] + (casing ? e * .5 : 0),
+      ['path', 'pedestrian', 'footway', 'cycleway', 'bridleway', 'steps'], casing ? 0 : w[7], ['rail', 'transit'], casing ? 0 : Math.max(.6, w[7]), w[5] + e];
+    return ['case', isRamp, ['*', m, .6], m];   // ランプ（IC の出入口）は細め
+  };
+  return ['interpolate', ['exponential', 1.5], ['zoom'], 8, at(8), 12, at(12), 15, at(15), 18, at(18)];
 }
 function customize() {
   const P = dark ? PAL.night : PAL.day;
@@ -725,19 +743,32 @@ function customize() {
     try {
       if (ly.type === 'background') map.setPaintProperty(id, 'background-color', P.bg);
       else if (sl === 'water' && ly.type === 'fill') map.setPaintProperty(id, 'fill-color', P.water);
-      else if (['landcover', 'landuse', 'park'].includes(sl) && ly.type === 'fill') map.setPaintProperty(id, 'fill-opacity', .25);
-      else if (sl === 'building') map.setLayoutProperty(id, 'visibility', 'none');                    // 建物は消してすっきり
-      else if (sl === 'poi' || sl === 'aerodrome_label' || sl === 'mountain_peak') map.setLayoutProperty(id, 'visibility', 'none');   // お店などのアイコンは消す
+      else if (sl === 'waterway' && ly.type === 'line') { map.setPaintProperty(id, 'line-color', P.water); map.setPaintProperty(id, 'line-opacity', .8); }
+      else if (['landcover', 'park'].includes(sl) && ly.type === 'fill') { map.setPaintProperty(id, 'fill-color', P.green); map.setPaintProperty(id, 'fill-opacity', P.greenOp); }
+      else if (sl === 'landuse' && ly.type === 'fill') map.setPaintProperty(id, 'fill-opacity', P.land);
+      else if (sl === 'building' || sl === 'housenumber') map.setLayoutProperty(id, 'visibility', 'none');                    // 建物・番地は消してすっきり
+      else if (sl === 'poi' || sl === 'aerodrome_label' || sl === 'mountain_peak' || sl === 'aeroway') map.setLayoutProperty(id, 'visibility', 'none');   // お店などのアイコンは消す
+      else if (sl === 'boundary') map.setPaintProperty(id, 'line-opacity', .35);
       else if (sl === 'transportation' && ly.type === 'line') {
-        const casing = /casing|outline/.test(id);
+        const casing = /casing|outline/.test(id), tunnel = /tunnel/.test(id);
         map.setPaintProperty(id, 'line-color', roadColor(P, casing));
-        map.setPaintProperty(id, 'line-width', roadWidth(casing ? 2.5 : 0));
-        map.setPaintProperty(id, 'line-opacity', 1);
+        map.setPaintProperty(id, 'line-width', roadWidth(casing));
+        map.setPaintProperty(id, 'line-opacity', tunnel ? P.tunnel : 1);   // トンネルは薄く
+        if (/path|pedestrian|footway|cycle|steps|track/.test(id)) map.setLayerZoomRange(id, 15, 24);   // 歩道などは近くで見たときだけ
       }
       if (ly.type === 'symbol') {
         const tf = map.getLayoutProperty(id, 'text-field');
         if (tf && /name/.test(JSON.stringify(tf))) map.setLayoutProperty(id, 'text-field', ['coalesce', ['get', 'name:ja'], ['get', 'name']]);
-        if (sl === 'transportation_name' || sl === 'place') { map.setPaintProperty(id, 'text-color', P.label); map.setPaintProperty(id, 'text-halo-color', P.halo); }
+        const major = /motorway|trunk|primary|city|town|state|country|ref|shield/.test(id);
+        if (sl === 'transportation_name' || sl === 'place' || sl === 'water_name') {
+          map.setPaintProperty(id, 'text-color', sl === 'water_name' ? (dark ? '#6f9ac2' : '#3d6f99') : major ? P.label : P.minor);
+          map.setPaintProperty(id, 'text-halo-color', P.halo); map.setPaintProperty(id, 'text-halo-width', P.haloW);
+        }
+        // 細かい地名（丁目・字など）と細い道の名前は、近くで見たときだけ
+        if (sl === 'place' && /village|hamlet|suburb|neighbourhood|quarter|other|isolated/.test(id)) map.setLayerZoomRange(id, 14, 24);
+        if (sl === 'transportation_name' && !major) map.setLayerZoomRange(id, 15.5, 24);
+        if (sl === 'water_name') map.setLayerZoomRange(id, 13, 24);
+        if (sl === 'place' && /city|town/.test(id)) map.setLayoutProperty(id, 'text-size', ['interpolate', ['linear'], ['zoom'], 8, 12, 12, 16, 15, 18]);
       }
     } catch (e) {}
   }
@@ -850,6 +881,20 @@ async function prefetchTiles(rt) {
   await Promise.all([worker(), worker(), worker(), worker()]);
   logLine(`地図の先読み：${done}/${urls.length}枚 保存` + (fail ? `（失敗 ${fail}）` : ''));
 }
+function updateRouteLabels() {
+  const src = map.getSource && map.getSource('rlabels'); if (!src) return;
+  const f = [];
+  if (route) {
+    route.mans.forEach(m => {
+      if (!m.junc && !m.hw) return;
+      const t = [...m.num.slice(0, 1), ...(m.name.length ? m.name : m.branch).slice(0, 1)].join(' ').replace(/\s+[A-Za-z].*$/, '');   // 英語の併記は省く
+      if (t) f.push({type: 'Feature', properties: {t, c: 'ic', k: 1}, geometry: {type: 'Point', coordinates: route.coords[Math.min(m.idx, route.coords.length - 1)]}});
+    });
+    (route.sapa || []).forEach(x => f.push({type: 'Feature', properties: {t: x.name, c: 'sa', k: 2}, geometry: {type: 'Point', coordinates: pointOn(route, x.at)}}));
+  }
+  src.setData({type: 'FeatureCollection', features: f});
+}
+function pointOn(rt, d) { const {coords, cum} = rt; for (let i = 0; i < coords.length - 1; i++) if (cum[i + 1] >= d) { const t = (d - cum[i]) / ((cum[i + 1] - cum[i]) || 1); return [coords[i][0] + t * (coords[i + 1][0] - coords[i][0]), coords[i][1] + t * (coords[i + 1][1] - coords[i][1])]; } return coords[coords.length - 1]; }
 function addRouteLayers() {
   if (!map.getSource('route')) {
     map.addSource('route', {type: 'geojson', data: lineGeo(route ? route.coords : [])});
@@ -869,10 +914,20 @@ function addRouteLayers() {
   if (!map.getSource('trail')) map.addSource('trail', {type: 'geojson', data: trailGeo()});
   if (!map.getLayer('trail-line')) map.addLayer({id: 'trail-line', type: 'line', source: 'trail', layout: {'line-cap': 'round', 'line-join': 'round', visibility: trailOn ? 'visible' : 'none'},
     paint: {'line-color': '#a855f7', 'line-opacity': .55, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2, 15, 4, 18, 7], 'line-dasharray': [1.5, 1.5]}}, firstSym);   // 前に走った道（紫の点線）
-  add('alts-line', 'alts', '#94a3b8', 9, .85);
-  add('route-casing', 'route', '#ffffff', 15, .95);
-  add('route-line', 'route', '#2563eb', 10);
-  add('ahead-line', 'ahead', '#1d4ed8', 10);
+  const RP = dark ? PAL.night : PAL.day;
+  add('alts-line', 'alts', RP.alt, 9, .85);
+  if (!map.getLayer('route-shadow')) map.addLayer({id: 'route-shadow', type: 'line', source: 'route', layout: {'line-cap': 'round', 'line-join': 'round'},
+    paint: {'line-color': RP.rS, 'line-opacity': dark ? .7 : .35, 'line-blur': 4, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 10, 15, 22, 18, 44]}}, firstSym);
+  add('route-casing', 'route', RP.rC, 17, 1);
+  add('route-line', 'route', RP.r, 11);
+  add('ahead-line', 'ahead', RP.ra, 11);
+  // ルート上の IC・JCT・SA/PA の名前（地図の文字が少なくても、通る所の名前は出す）
+  if (!map.getSource('rlabels')) map.addSource('rlabels', {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
+  if (!map.getLayer('rlabels')) map.addLayer({id: 'rlabels', type: 'symbol', source: 'rlabels', minzoom: 9,
+    layout: {'text-field': ['get', 't'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 9, 11, 14, 14], 'text-anchor': 'left', 'text-offset': [.8, 0],
+      'text-allow-overlap': false, 'symbol-sort-key': ['get', 'k']},
+    paint: {'text-color': ['match', ['get', 'c'], 'sa', dark ? '#93c5fd' : '#1d4ed8', dark ? '#6ee7b7' : '#065f46'], 'text-halo-color': RP.halo, 'text-halo-width': 2}});
+  updateRouteLabels();
   if (route) { map.getSource('route').setData(lineGeo(route.coords)); }
 }
 const lineGeo = c => ({type: 'FeatureCollection', features: c.length > 1 ? [{type: 'Feature', geometry: {type: 'LineString', coordinates: c}, properties: {}}] : []});
@@ -1680,6 +1735,7 @@ function selectRoute(i, fit) {
   if (map.getSource('route')) {
     map.getSource('route').setData(lineGeo(route.coords));
     map.getSource('ahead').setData(lineGeo([]));
+    updateRouteLabels();
     map.getSource('alts').setData({type: 'FeatureCollection', features: navigating ? [] : routes.map((r, k) => k === i ? null :
       {type: 'Feature', properties: {k}, geometry: {type: 'LineString', coordinates: r.coords}}).filter(Boolean)});
   }
@@ -1750,6 +1806,7 @@ $('rtClose').onclick = () => {
   wikiClose(); openSheet(null); route = null; dest = null; routes = []; setOrigin(null); waitJoin = false; vias = []; renderVias(); clearPoi(); camPins.forEach(m => m.remove()); camPins = [];
   if (destPin) { destPin.remove(); destPin = null; }
   if (map.getSource('route')) { map.getSource('route').setData(lineGeo([])); map.getSource('ahead').setData(lineGeo([])); map.getSource('alts').setData(lineGeo([])); }
+  route = null; updateRouteLabels();
 };
 
 // ===== 高速道路：前方の SA・PA と JCT・IC の名前（OpenStreetMap / Overpass）=====
@@ -1821,7 +1878,7 @@ async function enrichSapa(rt, tryNo = 0) {
     }
     rt.sapa = [...sapa.values()].sort((a, b) => a.at - b.at);
     logLine(`SA・PA検索：${els.size}件見つかり、ルート沿い ${rt.sapa.length}件（${rt.sapa.map(x => x.name).join('、') || 'なし'}）・本線の判定：${ML ? '道路の種類' : '案内の種類'}`);
-    if (route === rt) {   // 表示中の一覧を描き直す
+    if (route === rt) { updateRouteLabels();   // 表示中の一覧・地図の名前を描き直す
       if ($('routeSheet').classList.contains('exp')) renderSteps();
       if (listOn && navigating) renderList(curAlong);
     }
@@ -1910,6 +1967,7 @@ async function enrichHighway(rt) {
       if (jn) m.name = [jn.name];
     }
     fixJct(rt);   // 名前が分かったので JCT かどうか見直す
+    if (route === rt) updateRouteLabels();
     rt.tolls = tolls.sort((a, b) => a.at - b.at).filter((x, i, a) => x.at > 300 && (i === 0 || x.at - a[i - 1].at > 500));   // 近いものは1つに・出発直後は除く
     if (route === rt) { if ($('routeSheet').classList.contains('exp')) renderSteps(); if (listOn && navigating) renderList(curAlong); }
   } catch (e) { /* 取れなくても案内はできる */ }
