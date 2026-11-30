@@ -88,6 +88,24 @@ body.nav #poiBar button span{display:none}
 body.nav #poiBar button i{font-size:21px}
 .poiPin{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:18px;background:#fff;border:3px solid var(--c,#16a34a);box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer}
 .viaPin{width:26px;height:26px;border-radius:50%;background:var(--warn);border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:grid;place-items:center;color:#111;font-weight:900;font-size:13px}
+#wikiPanel{position:fixed;z-index:34;left:10px;right:10px;bottom:calc(var(--bot) + 12px);max-height:min(58vh,520px);display:flex;flex-direction:column;background:var(--card);color:var(--ink);border-radius:18px;box-shadow:var(--shadow);padding:12px 12px 8px}
+body.nav #wikiPanel{bottom:calc(var(--navbar,96px) + 12px);max-height:min(45vh,420px)}
+.wkh{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.wkh b{font-size:17px;flex:1;white-space:nowrap}
+.wkh #wkClose{width:34px;height:34px;border-radius:50%;background:var(--card2);color:var(--ink);font-weight:900;flex:none}
+.wkh .seg button{min-width:0;padding:0 10px;font-size:13px;height:30px}
+#wkList{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;flex:1}
+.wk{padding:10px 4px;border-top:1px solid var(--line)}
+.wk .t{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.wk .t b{font-size:15px}
+.wk .t small{flex:none;color:var(--sub);font-size:12px;font-weight:700}
+.wk p{margin:4px 0 6px;font-size:13px;line-height:1.55;color:var(--sub)}
+.wk .a{display:flex;gap:8px}
+.wk .a button,.wk .a a{height:30px;padding:0 10px;border-radius:9px;background:var(--card2);color:var(--acc);font-weight:800;font-size:12px;display:inline-flex;align-items:center;text-decoration:none}
+.wkmsg{padding:18px 6px;text-align:center;color:var(--sub);font-size:14px;line-height:1.6}
+.wkf{display:block;margin-top:6px;font-size:10px;color:var(--sub);text-align:right}
+.wikiPin{width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid #0ea5e9;display:grid;place-items:center;font-size:14px;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer}
+.wikiPin.sel{border-color:#ef4444;transform:scale(1.25)}
 #poiCard{position:fixed;z-index:33;left:10px;right:10px;bottom:calc(var(--bot) + 12px);background:var(--card);color:var(--ink);border-radius:18px;box-shadow:var(--shadow);padding:12px 14px}
 body.nav #poiCard{bottom:calc(var(--navbar,96px) + 12px)}
 #poiCard .pch{display:flex;align-items:center;gap:10px}
@@ -318,6 +336,7 @@ body.nav #addrPill,body.sheeton #addrPill,body.reson #addrPill{display:none}
 #spBox{position:fixed;z-index:15;right:76px;bottom:calc(var(--navbar,96px) + 3px);width:72px;height:72px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);border:3px solid var(--line);display:grid;place-items:center;align-content:center;color:var(--ink);line-height:1}
 #spBox b{font-size:28px;font-weight:900;font-variant-numeric:tabular-nums}
 #spBox small{font-size:11px;color:var(--sub);margin-top:2px}
+#netBadge{position:absolute;right:16px;top:-30px;background:#64748b;color:#fff;font-size:13px;font-weight:800;border-radius:10px;padding:3px 10px}
 #drBadge{position:absolute;left:16px;top:-30px;background:var(--warn);color:#111;font-size:13px;font-weight:800;border-radius:10px;padding:3px 10px}
 #navbar{position:fixed}
 .nbtn{touch-action:manipulation}
@@ -462,6 +481,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
     <div id="nSA" class="hide"></div>
   </div>
   <span id="drBadge" class="hide">GPS推測中</span>
+  <span id="netBadge" class="hide">電波なし・元のルートで案内中</span>
   <button class="nbtn hide" id="speedBtn" aria-label="倍速">×1</button>
   <button class="nbtn" id="voiceBtn" aria-label="音声"></button>
   <button id="endBtn">終了</button>
@@ -471,6 +491,12 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <button data-poi="cvs"><i>🏪</i><span>コンビニ</span></button>
   <button data-poi="gas"><i>⛽</i><span>ガソリン</span></button>
   <button data-poi="michi"><i>🛣️</i><span>道の駅</span></button>
+  <button id="wikiBtn"><i>📖</i><span>豆知識</span></button>
+</div>
+<div id="wikiPanel" class="hide">
+  <div class="wkh"><b>周辺の豆知識</b><div class="seg" id="wkWhere"><button data-v="here">現在地</button><button data-v="dest">目的地</button></div><button id="wkClose" aria-label="閉じる">✕</button></div>
+  <div id="wkList"></div>
+  <small class="wkf">出典：Wikipedia（CC BY-SA）・半径 5km</small>
 </div>
 <div id="poiCard" class="hide">
   <div class="pch"><i id="pcIc"></i><div class="pct"><b id="pcName"></b><small id="pcSub"></small></div><button id="pcClose" aria-label="閉じる">✕</button></div>
@@ -502,6 +528,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="srow"><span>休憩のお知らせ<small>案内を始めてから1時間ごと</small></span><div class="seg" id="sRest"><button data-v="1">1時間</button><button data-v="0">オフ</button></div></div>
   <div class="srow"><span>信号・止まれ<small>一般道で 200m 手前から小さく表示（地図データに登録がある所だけ）。音は「止まれ」だけ</small></span><div class="seg" id="sSig"><button data-v="0">オフ</button><button data-v="1">表示</button><button data-v="2">表示＋音</button></div></div>
   <div class="srow"><span>今いる住所を表示<small>市区町村・町名を小さく表示</small></span><label class="tg"><input type="checkbox" id="sAddr"><i></i></label></div>
+  <div class="srow"><span>ルート周辺の地図を先に保存<small>電波が弱い所でも地図が白くならないように（1回 数MB〜十数MB）</small></span><label class="tg"><input type="checkbox" id="sPre"><i></i></label></div>
   <div class="srow"><span>走った軌跡<small>実際に走った道を紫の点線で地図に残す（試走は記録しない）</small></span><label class="tg"><input type="checkbox" id="sTrail"><i></i></label></div>
   <div class="srow"><span>オービス検知（固定式）<small>地図データに登録がある所だけ・参考程度</small></span><label class="tg"><input type="checkbox" id="sOrbis"><i></i></label></div>
   <div class="sh">バックアップ<small class="snote">お気に入り・履歴・自宅・設定などを文字にしてコピーし、あとで貼り付けて戻せます</small></div>
@@ -511,7 +538,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="dels">
     <button class="btn sec" data-del="recent">履歴</button><button class="btn sec" data-del="favs">お気に入り</button>
     <button class="btn sec" data-del="parked">駐車位置</button><button class="btn sec" data-del="homes">自宅・職場</button>
-    <button class="btn sec" data-del="trail">走った軌跡</button><span></span>
+    <button class="btn sec" data-del="trail">走った軌跡</button><button class="btn sec" data-del="tiles">保存した地図</button>
     <button class="btn sec warnb" data-del="all">設定も含めてすべて初期化</button>
   </div>
   <div class="sh">試す</div>
@@ -572,8 +599,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 46;
-const APP_NEWS = ['信号・止まれの接近表示（一般道で 200m 手前から。「表示＋音」なら止まれの 100m 手前でピピッ）', '今いる住所（市区町村・町名）を表示：地図では左上、案内中は下のバーの道路名の横', '割り込みテスト・試走の一時停止・ドライブの記録・走った軌跡'];
+const APP_VER = 48;
+const APP_NEWS = ['「📖 豆知識」ボタン：現在地か目的地の 5km 以内の Wikipedia の記事を一覧（押したときだけ調べる）', '記事の場所を地図で見る・そこへ行く・Wikipedia で読む', '電波が無いときも元のルートで案内を続ける・地図の絵を保存'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -631,8 +658,33 @@ const fmtClock = s => new Date(Date.now() + s * 1000).toLocaleTimeString('ja-JP'
 // ===== 地図（MapLibre GL JS） =====
 let dark = store.get('dark', true);
 const STYLE_URL = d => 'https://tiles.openfreemap.org/styles/' + (d ? 'dark' : 'liberty');
+// 地図の絵（タイル）と文字の形（フォント）は、取ったものをブラウザ内（Cache Storage）に保存して、次からはそこから出す
+//   → 一度見た場所・先に保存したルート周辺は、電波が無くても白くならない
+const TILE_CACHE = 'navi-tiles-v1', TILE_MAX = 6000;
+let tileCache = null, tilePuts = 0;
+async function tc() { if (!tileCache && 'caches' in window) { try { tileCache = await caches.open(TILE_CACHE); } catch (e) {} } return tileCache; }
+async function cachedGet(url, signal) {
+  const c = await tc();
+  if (c) { const hit = await c.match(url); if (hit) return await hit.arrayBuffer(); }
+  const res = await fetch(url, {signal});
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const buf = await res.arrayBuffer();
+  if (c) {
+    c.put(url, new Response(buf.slice(0), {headers: {'Content-Type': res.headers.get('Content-Type') || 'application/octet-stream'}})).catch(() => {});
+    if (++tilePuts % 100 === 0) c.keys().then(ks => { if (ks.length > TILE_MAX) ks.slice(0, ks.length - TILE_MAX).forEach(k => c.delete(k)); }).catch(() => {});   // 古いものから消す
+  }
+  return buf;
+}
+let tileProto = false;
+try {
+  if (maplibregl.addProtocol) {
+    maplibregl.addProtocol('navcache', async (params, ac) => ({data: await cachedGet(params.url.replace(/^navcache:\/\//, 'https://'), ac && ac.signal)}));
+    tileProto = true;
+  }
+} catch (e) {}
 const map = new maplibregl.Map({
   container: 'map', style: STYLE_URL(dark), center: [137.39, 34.77], zoom: 13,
+  transformRequest: (url, type) => (tileProto && (type === 'Tile' || type === 'Glyphs') && /^https:\/\/tiles\.openfreemap\.org\//.test(url)) ? {url: url.replace(/^https:\/\//, 'navcache://')} : {url},
   attributionControl: {compact: true}, pitchWithRotate: true, dragRotate: true, maxPitch: 60,
 });
 document.body.classList.toggle('day', !dark);
@@ -663,6 +715,7 @@ function customize() {
   const P = dark ? PAL.night : PAL.day;
   const style = map.getStyle();
   if (!style || !style.layers) return;
+  if (usingBackup) { addRouteLayers(); return; }
   for (const ly of style.layers) {
     const sl = ly['source-layer'] || '', id = ly.id;
     try {
@@ -687,6 +740,19 @@ function customize() {
   addRouteLayers();
 }
 map.on('style.load', customize);
+const GSI_STYLE = {version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  sources: {gsi: {type: 'raster', tiles: ['https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 18, attribution: '地理院タイル'}},
+  layers: [{id: 'gsi', type: 'raster', source: 'gsi'}]};
+let styleOk = false, usingBackup = false;
+map.on('style.load', () => { styleOk = true; });
+function useBackupMap(why) {
+  if (usingBackup) return; usingBackup = true;
+  logLine('地図：予備（国土地理院）に切り替え（' + why + '）');
+  toast('いつもの地図が読み込めないため、予備の地図（国土地理院）で表示します', 4000);
+  try { map.setStyle(GSI_STYLE); } catch (e) {}
+}
+setTimeout(() => { if (!styleOk) useBackupMap('時間切れ'); }, 12000);
+map.on('error', e => { if (!styleOk && e && e.error && /styles|style/i.test(String(e.error.message || '') + String((e.error.url || '')))) useBackupMap('読み込み失敗'); });
 
 // 昼・夜の切り替え（ワンタップ）
 const SUN = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>';
@@ -760,6 +826,26 @@ function trailSave(end) {
   try { map.getSource('trail') && map.getSource('trail').setData(trailGeo()); } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') trailSave(); });
+// ルートの周り（通る所の地図の絵）を、案内の前に保存しておく
+let tilePreFor = null;
+async function prefetchTiles(rt) {
+  if (!tileProto || !tilePre || tilePreFor === rt || usingBackup) return;
+  tilePreFor = rt;
+  let tpl = null;
+  try { const st = map.getStyle(); for (const id in st.sources) { const src = map.getSource(id); if (src && src.type === 'vector' && src.tiles && src.tiles[0]) { tpl = src.tiles[0]; break; } } } catch (e) {}
+  if (!tpl) return;
+  const want = new Set(), tile = (lon, lat, z) => { const n = 2 ** z, x = Math.floor((lon + 180) / 360 * n), r = lat * Math.PI / 180, y = Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n); return [x, y]; };
+  let lastD = -1e9;
+  rt.coords.forEach((c, i) => {
+    if (rt.cum[i] - lastD < 150 && i !== rt.coords.length - 1) return; lastD = rt.cum[i];
+    for (let z = 10; z <= 14; z++) { const [x, y] = tile(c[0], c[1], z); want.add(`${z}/${x}/${y}`); }
+  });
+  const urls = [...want].map(k => { const [z, x, y] = k.split('/'); return tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y); });
+  let done = 0, fail = 0, i = 0;
+  const worker = async () => { while (i < urls.length && tilePreFor === rt) { const u = urls[i++]; try { await cachedGet(u); done++; } catch (e) { fail++; } } };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  logLine(`地図の先読み：${done}/${urls.length}枚 保存` + (fail ? `（失敗 ${fail}）` : ''));
+}
 function addRouteLayers() {
   if (!map.getSource('route')) {
     map.addSource('route', {type: 'geojson', data: lineGeo(route ? route.coords : [])});
@@ -1273,7 +1359,7 @@ function clearPoi() {
   document.querySelectorAll('#poiBar button').forEach(b => b.classList.remove('on'));
   $('poiCard').classList.add('hide');
 }
-document.querySelectorAll('#poiBar button').forEach(b => b.onclick = () => {
+document.querySelectorAll('#poiBar button[data-poi]').forEach(b => b.onclick = () => {
   const k = b.dataset.poi;
   if (poiKind === k) { clearPoi(); return; }       // もう一度押すと消す
   searchPoi(k, b);
@@ -1360,6 +1446,78 @@ $('pcVia').onclick = () => {
   planRoute(dest);
 };
 
+// ===== 周辺の豆知識（Wikipedia：位置から記事を探す GeoSearch ＋ 記事の冒頭）。ボタンを押したときだけ聞く =====
+let wikiWhere = 'here', wikiPins = [], wikiItems = [], wikiBusy = false;
+function wikiClear() { wikiPins.forEach(m => m.remove()); wikiPins = []; wikiItems = []; }
+function wikiClose() { $('wikiPanel').classList.add('hide'); wikiClear(); }
+function wikiMsg(t) { $('wkList').innerHTML = `<div class="wkmsg">${t}</div>`; }
+function renderWikiWhere() { document.querySelectorAll('#wkWhere button').forEach(b => { b.classList.toggle('on', b.dataset.v === wikiWhere); b.disabled = b.dataset.v === 'dest' && !dest; }); }
+$('wikiBtn').onclick = () => {
+  if (!$('wikiPanel').classList.contains('hide')) { wikiClose(); return; }
+  $('poiCard').classList.add('hide');
+  if (wikiWhere === 'dest' && !dest) wikiWhere = 'here';
+  $('wikiPanel').classList.remove('hide'); renderWikiWhere(); wikiSearch();
+};
+$('wkClose').onclick = wikiClose;
+document.querySelectorAll('#wkWhere button').forEach(b => b.onclick = () => { if (b.disabled) return; wikiWhere = b.dataset.v; renderWikiWhere(); wikiSearch(); });
+async function wikiSearch() {
+  if (wikiBusy) return;
+  const c = wikiWhere === 'dest' && dest ? dest.p : (me || center());
+  const label = wikiWhere === 'dest' && dest ? '目的地' : me ? '現在地' : '地図の中心';
+  wikiClear(); wikiMsg(`${label}の周りを調べています…`);
+  wikiBusy = true;
+  let j;
+  try {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 12000);
+    const u = 'https://ja.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=geosearch'
+      + `&ggscoord=${c[1].toFixed(5)}%7C${c[0].toFixed(5)}&ggsradius=5000&ggslimit=20`
+      + '&prop=coordinates%7Cextracts&exintro=1&explaintext=1&exlimit=20&exchars=220';
+    const res = await fetch(u, {signal: ac.signal}); clearTimeout(tm);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    j = await res.json();
+  } catch (e) {
+    wikiBusy = false;
+    wikiMsg('Wikipedia に接続できませんでした。<br>電波の良い所でもう一度押してください。<br><small>（ナビの案内には影響しません）</small>');
+    logLine('豆知識：失敗（' + (e.name === 'AbortError' ? '時間切れ' : e.message) + '）');
+    return;
+  }
+  wikiBusy = false;
+  const pages = Object.values((j.query || {}).pages || {}).filter(p => p.coordinates && p.coordinates[0]);
+  if (!pages.length) { wikiMsg(`${label}から 5km 以内に Wikipedia の記事が見つかりませんでした。`); return; }
+  wikiItems = pages.map(p => {
+    const pp = [p.coordinates[0].lon, p.coordinates[0].lat];
+    let ex = (p.extract || '').replace(/\s+/g, ' ').replace(/（[^）]{0,60}）/g, '').trim();   // 読みがななどの（）は省く
+    if (ex.length > 150) ex = ex.slice(0, 150) + '…';
+    return {title: p.title, p: pp, d: hav(c, pp), ex, id: p.pageid};
+  }).sort((a, b) => a.d - b.d);
+  $('wkList').innerHTML = wikiItems.map((x, i) => `<div class="wk" data-i="${i}"><div class="t"><b>${esc(x.title)}</b><small>${fmtDist(x.d)}</small></div>`
+    + (x.ex ? `<p>${esc(x.ex)}</p>` : '<p>（概要はありません）</p>')
+    + `<div class="a"><button data-show="${i}">地図で見る</button><button data-go="${i}">ここへ行く</button><a href="https://ja.wikipedia.org/?curid=${x.id}" target="_blank" rel="noopener">Wikipedia で読む</a></div></div>`).join('');
+  wikiItems.forEach((x, i) => {
+    const el = document.createElement('div'); el.className = 'wikiPin'; el.textContent = '📖';
+    el.addEventListener('click', e => { e.stopPropagation(); wikiFocus(i); });
+    wikiPins.push(new maplibregl.Marker({element: el}).setLngLat(x.p).addTo(map));
+  });
+  if (!navigating) {
+    const bb = new maplibregl.LngLatBounds(); wikiItems.forEach(x => bb.extend(x.p)); bb.extend(c);
+    setFollow(false); map.fitBounds(bb, {padding: {top: 120, bottom: window.innerHeight * .5, left: 40, right: 70}, maxZoom: 15, duration: 700});
+  }
+}
+function wikiFocus(i) {
+  wikiPins.forEach((m, k) => m.getElement().classList.toggle('sel', k === i));
+  const row = document.querySelector(`.wk[data-i="${i}"]`); if (row) row.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+  if (!navigating) { setFollow(false); map.easeTo({center: wikiItems[i].p, zoom: Math.max(map.getZoom(), 14), duration: 500}); }
+}
+$('wkList').onclick = e => {
+  const sh = e.target.closest('[data-show]'), go = e.target.closest('[data-go]');
+  if (sh) wikiFocus(+sh.dataset.show);
+  if (go) {
+    const x = wikiItems[+go.dataset.go], t = {name: x.title, sub: 'Wikipedia の記事の場所', p: x.p};
+    wikiClose();
+    if (navigating) { poiSel = {...t, kind: 'cvs'}; $('pcDest').onclick(); } else { showPlace(t); planRoute(t); }
+  }
+};
+
 // ===== 経由地 =====
 let vias = [], viaPins = [];
 function renderVias() {
@@ -1401,9 +1559,16 @@ async function planRoute(target) {
   try { list = await fetchValhalla(from, target.p, !navigating, vs); }
   catch (e) {
     try { list = await fetchOSRM(from, target.p, !navigating, vs); toast('Valhalla が使えなかったため、OSRM でルートを出しました', 4000); }
-    catch (e2) { if (navigating) toast('ルートの再検索に失敗しました'); else $('rtInfo').innerHTML = `<span>ルート検索に失敗しました（${esc(e.message)}）</span>`; return; }
+    catch (e2) {
+      if (navigating) {
+        if (!netDown) { toast('電波が届かないため再検索できません。元のルートで案内を続けます', 4500); logLine('再検索 失敗：電波なし？'); }
+        netDown = true; $('netBadge').classList.remove('hide');
+      } else $('rtInfo').innerHTML = `<span>ルート検索に失敗しました（${esc(e.message)}）</span>`;
+      return;
+    }
   }
   list.forEach(r => { let k = 0; r.mans.forEach(m => { if (m.icon === 'via') { m.name = [(vs[k] || {}).name || '経由地']; m.viaObj = vs[k]; k++; } }); });
+  if (netDown) { netDown = false; $('netBadge').classList.add('hide'); }
   routes = list.map(buildRoute);
   renderVias();
   selectRoute(0, !navigating);
@@ -1446,6 +1611,7 @@ function selectRoute(i, fit) {
       {type: 'Feature', properties: {k}, geometry: {type: 'LineString', coordinates: r.coords}}).filter(Boolean)});
   }
   renderCams();
+  setTimeout(() => prefetchTiles(route), 1500);
   if (!route.interDone) { route.interDone = true; { const r = route; r.mainReady = new Promise(res => r._mainRes = res); } enrichSapa(route); { const r = route; setTimeout(() => enrichSignals(r), 2500); } enrichHighway(route); enrichJunctions(route).then(() => enrichLanes(route)); }
   if (navigating) return;
   if (fit) {
@@ -1508,7 +1674,7 @@ renderOpt();
   if (dest) planRoute(dest);
 });
 $('rtClose').onclick = () => {
-  openSheet(null); route = null; dest = null; routes = []; setOrigin(null); waitJoin = false; vias = []; renderVias(); clearPoi(); camPins.forEach(m => m.remove()); camPins = [];
+  wikiClose(); openSheet(null); route = null; dest = null; routes = []; setOrigin(null); waitJoin = false; vias = []; renderVias(); clearPoi(); camPins.forEach(m => m.remove()); camPins = [];
   if (destPin) { destPin.remove(); destPin = null; }
   if (map.getSource('route')) { map.getSource('route').setData(lineGeo([])); map.getSource('ahead').setData(lineGeo([])); map.getSource('alts').setData(lineGeo([])); }
 };
@@ -2142,11 +2308,14 @@ document.addEventListener('pointerdown', () => { if (wantAwake() && !wakeLock) k
 if (awakeAlways) keepAwake(true);
 
 // ===== 案内 =====
+let netDown = false;
+window.addEventListener('online', () => { if (navigating && netDown) lastReroute = 0; });   // 電波が戻ったらすぐ試す
 let simTimer = null, simDist = 0, offCount = 0, lastReroute = 0, simMul = 1;
 function startNav(sim) {
   if (!route) return;
   if (!me && !sim && !origin) { toast('現在地が取れていません。「試す」で動作確認できます'); return; }
   waitJoin = !sim && !!origin && (!me || hav(me, route.coords[0]) > 300);   // 指定した出発地から離れている
+  netDown = false; $('netBadge').classList.add('hide');
   navigating = true; spoken = {}; offCount = 0; zoomAdj = 0; lastMan = null; restT0 = Date.now();
   trip = {t0: Date.now(), dist: 0, last: null, maxV: 0, hw: new Set(), sapa: new Set(), tolls: new Set(), sim: !!sim, dest: dest ? dest.name : ''};
   document.body.classList.add('nav');
@@ -2298,15 +2467,20 @@ function onMove() {
     waitJoin = false; announce(null, ['start'], false, '案内を開始します');
   }
   // ルートから外れたら探し直す（3回続けて50m以上・5秒に1回まで）
+  //   電波が無いときは 30 秒ごとに裏で試し、その間も元のルートで案内を続ける
   if (s.dist > 50 && !simTimer) {
-    if (++offCount >= 3 && Date.now() - lastReroute > 5000) {
-      offCount = 0; lastReroute = Date.now(); announce(null, ['reroute'], false, 'ルートを再検索します'); toast('ルートを再検索しています');
+    const off = netDown || navigator.onLine === false;
+    if (++offCount >= 3 && Date.now() - lastReroute > (off ? 30000 : 5000)) {
+      offCount = 0; lastReroute = Date.now();
+      if (!off) { announce(null, ['reroute'], false, 'ルートを再検索します'); toast('ルートを再検索しています'); }
+      else if (navigator.onLine === false && !netDown) { netDown = true; $('netBadge').classList.remove('hide'); toast('電波が届かないため再検索できません。元のルートで案内を続けます', 4500); }
       planRoute(dest);
     }
-    return;
+    if (!off) return;
+  } else {
+    if (offCount >= 2 && !simTimer) announce(null, ['onroute'], false, 'ルートに戻りました', [], true);   // 外れかけて戻った
+    offCount = 0;
   }
-  if (offCount >= 2 && !simTimer) announce(null, ['onroute'], false, 'ルートに戻りました', [], true);   // 外れかけて戻った
-  offCount = 0;
 
   // 信号・止まれ：一般道で 200m 手前から表示。止まれは 100m 手前で軽い音
   if (sigMode && route.sig && !onHwNow) {
@@ -2444,6 +2618,7 @@ $('sAwake').checked = awakeAlways;
 $('sAwake').onchange = () => { awakeAlways = $('sAwake').checked; store.set('awake', awakeAlways); keepAwake(wantAwake()); toast(awakeAlways ? '画面を暗くしません' : '案内中だけ画面を暗くしません', 1800); };
 function setMoreHint() { const c = document.querySelector('#setPanel .setc'); $('setMore').classList.toggle('off', c.scrollTop + c.clientHeight >= c.scrollHeight - 8); }
 document.querySelector('#setPanel .setc').addEventListener('scroll', setMoreHint, {passive: true});
+let tilePre = store.get('tilePre', true);   // ルート周辺の地図を先に保存
 let sigMode = store.get('sigMode', 1), addrOn = store.get('addrOn', true);
 let carClass = store.get('carClass', 'std'), accOn = store.get('accOn', true), lastAcc = null;   // 車種区分・GPS の精度の表示
 let banSize = store.get('banSize', 'm'), tzAmt = store.get('tzAmt', 0.8), restOn = store.get('restOn', true);
@@ -2461,6 +2636,7 @@ function renderMore() {
   document.querySelectorAll('#sClass button').forEach(b => b.classList.toggle('on', b.dataset.v === carClass));
   $('sAcc').checked = accOn;
   $('sTrail').checked = trailOn;
+  $('sPre').checked = tilePre;
   document.querySelectorAll('#sSig button').forEach(b => b.classList.toggle('on', +b.dataset.v === sigMode));
   $('sAddr').checked = addrOn;
 }
@@ -2535,12 +2711,13 @@ $('sNews').onclick = () => { $('setPanel').classList.add('hide'); showNews(); };
 document.querySelector('.dels').onclick = e => {
   const b = e.target.closest('[data-del]'); if (!b) return;
   const k = b.dataset.del;
-  const label = {trail: '走った軌跡', recent: '履歴', favs: 'お気に入り', parked: '駐車位置', homes: '自宅・職場', all: '履歴・お気に入り・駐車位置・自宅・職場・すべての設定'}[k];
+  const label = {tiles: '保存した地図（ブラウザ内の地図の絵）', trail: '走った軌跡', recent: '履歴', favs: 'お気に入り', parked: '駐車位置', homes: '自宅・職場', all: '履歴・お気に入り・駐車位置・自宅・職場・すべての設定'}[k];
   if (!confirm(label + 'を消しますか？（元に戻せません）')) return;
   if (k === 'all') {
     Object.keys(localStorage).filter(x => x.startsWith('car.')).forEach(x => localStorage.removeItem(x));
     toast('すべて初期化しました。読み込み直します', 2000); setTimeout(() => location.reload(), 1500); return;
   }
+  if (k === 'tiles') { try { caches.delete(TILE_CACHE); tileCache = null; tilePreFor = null; } catch (e) {} }
   if (k === 'trail') { trail = []; trailSeg = null; trailSave(); }
   if (k === 'recent') { recent = []; store.set('recent', recent); }
   if (k === 'favs') { favs = []; store.set('favs', favs); }
@@ -2567,6 +2744,7 @@ document.querySelectorAll('#sSig button').forEach(b => b.onclick = () => {
   if (!sigMode) $('sigPill').classList.add('hide');
 });
 $('sAddr').onchange = () => { addrOn = $('sAddr').checked; store.set('addrOn', addrOn); addrT = 0; updateAddr(true); };
+$('sPre').onchange = () => { tilePre = $('sPre').checked; store.set('tilePre', tilePre); if (tilePre && route) { tilePreFor = null; prefetchTiles(route); } };
 $('sTrail').onchange = () => {
   trailOn = $('sTrail').checked; store.set('trailOn', trailOn);
   try { map.setLayoutProperty('trail-line', 'visibility', trailOn ? 'visible' : 'none'); } catch (e) {}
