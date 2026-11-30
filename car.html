@@ -603,8 +603,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 51;
-const APP_NEWS = ['夜モードの地図を見やすく：背景は深いネイビー、一般道は明るい灰色、国道はオレンジ・県道は黄土色・高速は緑で色分け', '夜の文字を明るい白に濃紺の縁取りで読みやすく'];
+const APP_VER = 52;
+const APP_NEWS = ['夜モードの配色が反映されていなかったのを修正（昼夜の切り替えで元の真っ黒な見た目に戻っていた）', '地図の見た目は、読み込む前に色を書き換えてから表示するように', '夜：背景 濃いネイビーグレー・一般道 明るい灰色・国道 アンバー・高速 エメラルド・文字はほぼ白'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -692,6 +692,7 @@ const map = new maplibregl.Map({
   attributionControl: {compact: true}, pitchWithRotate: true, dragRotate: true, maxPitch: 60,
 });
 document.body.classList.toggle('day', !dark);
+loadMapStyle(dark);   // 書き換えた見た目に入れ替える（最初の URL の読み込みより後に届いても、丸ごと入れ替わる）
 map.addControl(new maplibregl.ScaleControl({maxWidth: 100, unit: 'metric'}), 'bottom-left');   // 縮尺
 { const sc = document.querySelector('.maplibregl-ctrl-scale'); if (sc) $('zoomBox').appendChild(sc); }   // ＋ボタンの上に移す
 
@@ -705,12 +706,12 @@ const PAL = {
     mi: '#ffffff', miC: '#c2cbd6', sv: '#f8fafc', svC: '#d3dae2', path: '#b9c2cd', rail: '#9aa3ae',
     label: '#1e293b', halo: '#ffffff', minor: '#64748b', haloW: 1.8,
     r: '#1a6bf0', rC: '#ffffff', rS: '#0b2f73', ra: '#0f4fcf', alt: '#8f9bab', tunnel: .5},
-  // 夜：真っ黒にせず深いネイビー。一般道は背景よりはっきり明るい灰色、国道はオレンジ・県道は黄土色・高速は緑で色分け。文字は明るく、濃紺の縁取り
-  night: {bg: '#141b29', water: '#132c47', green: '#18291f', greenOp: .55, land: .3,
-    mw: '#10b981', mwC: '#064e3b', tr: '#e8900f', trC: '#6b3d05', pr: '#d6a93a', prC: '#5a4612', se: '#475569', seC: '#0b111c',
-    mi: '#334155', miC: '#0b111c', sv: '#2b3647', svC: '#0d131e', path: '#2a3446', rail: '#3a4558',
-    label: '#e2e8f0', halo: '#0b1220', minor: '#c3ccd8', haloW: 2,
-    r: '#4d9bff', rC: '#0d2a5c', rS: '#000000', ra: '#2f7ff5', alt: '#64748b', tunnel: .55},
+  // 夜（Googleマップのダークモード風）：背景は濃いネイビーグレー、一般道は背景よりはっきり明るく、国道はアンバー、高速はエメラルド。文字はほぼ白＋濃紺の縁取り
+  night: {bg: '#1b2432', water: '#0f172a', green: '#1e2d2f', greenOp: 1, land: .6,
+    mw: '#2a9d8f', mwC: '#134e48', tr: '#e09f3e', trC: '#6b4a12', pr: '#e09f3e', prC: '#6b4a12', se: '#52637a', seC: '#141b26',
+    mi: '#3b485e', miC: '#141b26', sv: '#3b485e', svC: '#141b26', path: '#334155', rail: '#46546a',
+    label: '#f1f5f9', halo: '#0f172a', minor: '#f1f5f9', haloW: 1.8,
+    r: '#4d9bff', rC: '#0d2a5c', rS: '#000000', ra: '#2f7ff5', alt: '#64748b', tunnel: .6},
 };
 const cls = ['get', 'class'];
 const isRamp = ['==', ['get', 'ramp'], 1];
@@ -734,44 +735,77 @@ function roadWidth(casing) {
   };
   return ['interpolate', ['exponential', 1.5], ['zoom'], 8, at(8), 12, at(12), 15, at(15), 18, at(18)];
 }
+// 1つのレイヤーの書き換え。paint(p, v)・layout(p, v)・zoom(min) は、地図に直接 or JSON に書く関数
+function styleRule(ly, P, paint, layout, zoom, getLayout) {
+  const sl = ly['source-layer'] || '', id = ly.id, t = ly.type;
+  if (t === 'background') { paint('background-color', P.bg); return; }
+  if (sl === 'water' && t === 'fill') { paint('fill-color', P.water); paint('fill-opacity', 1); return; }
+  if (sl === 'waterway' && t === 'line') { paint('line-color', P.water === '#0f172a' ? '#1e3a5f' : P.water); paint('line-opacity', .9); return; }
+  if (['landcover', 'park'].includes(sl) && t === 'fill') { paint('fill-color', P.green); paint('fill-opacity', P.greenOp * (sl === 'park' ? 1 : .7)); return; }
+  if (sl === 'landuse' && t === 'fill') { if (dark) paint('fill-color', P.green); paint('fill-opacity', P.land * (dark ? .5 : 1)); return; }
+  if (sl === 'building' || sl === 'housenumber') { layout('visibility', 'none'); return; }                    // 建物・番地は消してすっきり
+  if (sl === 'poi' || sl === 'aerodrome_label' || sl === 'mountain_peak' || sl === 'aeroway') { layout('visibility', 'none'); return; }   // お店などのアイコンは消す
+  if (sl === 'boundary') { paint('line-opacity', .35); return; }
+  if (sl === 'transportation' && t === 'line') {
+    const casing = /casing|outline/.test(id), tunnel = /tunnel/.test(id);
+    paint('line-color', roadColor(P, casing));
+    paint('line-width', roadWidth(casing));
+    paint('line-opacity', tunnel ? P.tunnel : 1);   // トンネルは薄く
+    paint('line-dasharray', undefined);
+    if (/path|pedestrian|footway|cycle|steps|track/.test(id)) zoom(15);   // 歩道などは近くで見たときだけ
+    return;
+  }
+  if (t === 'symbol') {
+    const tf = getLayout('text-field');
+    if (tf && /name/.test(JSON.stringify(tf))) layout('text-field', ['coalesce', ['get', 'name:ja'], ['get', 'name']]);   // 英語の併記をやめて日本語に
+    const major = /motorway|trunk|primary|city|town|state|country|ref|shield/.test(id);
+    if (sl === 'transportation_name' || sl === 'place' || sl === 'water_name') {
+      paint('text-color', sl === 'water_name' ? (dark ? '#8cb8e0' : '#3d6f99') : major ? P.label : P.minor);
+      paint('text-halo-color', P.halo); paint('text-halo-width', P.haloW); paint('text-opacity', 1); paint('text-halo-blur', .3);
+    }
+    // 細かい地名（丁目・字など）と細い道の名前は、近くで見たときだけ
+    if (sl === 'place' && /village|hamlet|suburb|neighbourhood|quarter|other|isolated/.test(id)) zoom(14);
+    if (sl === 'transportation_name' && !major) zoom(15.5);
+    if (sl === 'water_name') zoom(13);
+    if (sl === 'place' && /city|town/.test(id)) layout('text-size', ['interpolate', ['linear'], ['zoom'], 8, 12, 12, 16, 15, 18]);
+  }
+}
+// スタイル JSON を先に書き換える（読み込んでから色を塗り直すより確実で、ちらつかない）
+function patchStyle(js, isDark) {
+  const P = isDark ? PAL.night : PAL.day;
+  for (const ly of js.layers || []) {
+    ly.paint = ly.paint || {}; ly.layout = ly.layout || {};
+    try {
+      styleRule(ly, P, (k, v) => { if (v === undefined) delete ly.paint[k]; else ly.paint[k] = v; }, (k, v) => { ly.layout[k] = v; },
+        z => { ly.minzoom = Math.max(ly.minzoom || 0, z); }, k => ly.layout[k]);
+    } catch (e) {}
+  }
+  return js;
+}
+// 地図の見た目を読み込む：JSON を取って書き換えてから setStyle（差分ではなく丸ごと入れ替え）。だめなら URL のまま
+async function loadMapStyle(isDark) {
+  try {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);
+    const res = await fetch(STYLE_URL(isDark), {signal: ac.signal}); clearTimeout(tm);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const js = await res.json();
+    if (isDark !== dark || usingBackup) return;   // 待っている間に切り替わった
+    map.setStyle(patchStyle(js, isDark), {diff: false});
+  } catch (e) {
+    if (!usingBackup) map.setStyle(STYLE_URL(isDark), {diff: false});   // 書き換えられなくても、読み込んだあと customize で塗り直す
+  }
+}
+// 読み込んだあとにも、念のため全レイヤーに同じ書き換えをかける（URL のまま読んだときもこれで反映される）
 function customize() {
   const P = dark ? PAL.night : PAL.day;
   const style = map.getStyle();
   if (!style || !style.layers) return;
   if (usingBackup) { addRouteLayers(); return; }
   for (const ly of style.layers) {
-    const sl = ly['source-layer'] || '', id = ly.id;
+    const id = ly.id;
     try {
-      if (ly.type === 'background') map.setPaintProperty(id, 'background-color', P.bg);
-      else if (sl === 'water' && ly.type === 'fill') map.setPaintProperty(id, 'fill-color', P.water);
-      else if (sl === 'waterway' && ly.type === 'line') { map.setPaintProperty(id, 'line-color', P.water); map.setPaintProperty(id, 'line-opacity', .8); }
-      else if (['landcover', 'park'].includes(sl) && ly.type === 'fill') { map.setPaintProperty(id, 'fill-color', P.green); map.setPaintProperty(id, 'fill-opacity', P.greenOp); }
-      else if (sl === 'landuse' && ly.type === 'fill') map.setPaintProperty(id, 'fill-opacity', P.land);
-      else if (sl === 'building' || sl === 'housenumber') map.setLayoutProperty(id, 'visibility', 'none');                    // 建物・番地は消してすっきり
-      else if (sl === 'poi' || sl === 'aerodrome_label' || sl === 'mountain_peak' || sl === 'aeroway') map.setLayoutProperty(id, 'visibility', 'none');   // お店などのアイコンは消す
-      else if (sl === 'boundary') map.setPaintProperty(id, 'line-opacity', .35);
-      else if (sl === 'transportation' && ly.type === 'line') {
-        const casing = /casing|outline/.test(id), tunnel = /tunnel/.test(id);
-        map.setPaintProperty(id, 'line-color', roadColor(P, casing));
-        map.setPaintProperty(id, 'line-width', roadWidth(casing));
-        map.setPaintProperty(id, 'line-opacity', tunnel ? P.tunnel : 1);   // トンネルは薄く
-        if (/path|pedestrian|footway|cycle|steps|track/.test(id)) map.setLayerZoomRange(id, 15, 24);   // 歩道などは近くで見たときだけ
-      }
-      if (ly.type === 'symbol') {
-        const tf = map.getLayoutProperty(id, 'text-field');
-        if (tf && /name/.test(JSON.stringify(tf))) map.setLayoutProperty(id, 'text-field', ['coalesce', ['get', 'name:ja'], ['get', 'name']]);
-        const major = /motorway|trunk|primary|city|town|state|country|ref|shield/.test(id);
-        if (sl === 'transportation_name' || sl === 'place' || sl === 'water_name') {
-          map.setPaintProperty(id, 'text-color', sl === 'water_name' ? (dark ? '#8cb8e0' : '#3d6f99') : major ? P.label : P.minor);
-          map.setPaintProperty(id, 'text-halo-color', P.halo); map.setPaintProperty(id, 'text-halo-width', P.haloW);
-          map.setPaintProperty(id, 'text-opacity', 1); map.setPaintProperty(id, 'text-halo-blur', .3);
-        }
-        // 細かい地名（丁目・字など）と細い道の名前は、近くで見たときだけ
-        if (sl === 'place' && /village|hamlet|suburb|neighbourhood|quarter|other|isolated/.test(id)) map.setLayerZoomRange(id, 14, 24);
-        if (sl === 'transportation_name' && !major) map.setLayerZoomRange(id, 15.5, 24);
-        if (sl === 'water_name') map.setLayerZoomRange(id, 13, 24);
-        if (sl === 'place' && /city|town/.test(id)) map.setLayoutProperty(id, 'text-size', ['interpolate', ['linear'], ['zoom'], 8, 12, 12, 16, 15, 18]);
-      }
+      styleRule(ly, P, (k, v) => { try { map.setPaintProperty(id, k, v); } catch (e) {} }, (k, v) => { try { map.setLayoutProperty(id, k, v); } catch (e) {} },
+        z => { try { map.setLayerZoomRange(id, Math.max(ly.minzoom || 0, z), 24); } catch (e) {} }, k => map.getLayoutProperty(id, k));
     } catch (e) {}
   }
   addRouteLayers();
@@ -827,7 +861,7 @@ function setDark(v, quiet) {
   dark = v; store.set('dark', dark);
   document.body.classList.toggle('day', !dark);
   renderMode();
-  map.setStyle(STYLE_URL(dark));   // 読み込み後に customize が走り、ルートも描き直す
+  loadMapStyle(dark);   // 書き換えた JSON を丸ごと入れる（読み込み後に customize も走り、ルートも描き直す）
   if (!quiet) toast(dark ? '夜モード' : '昼モード', 1200);
 }
 renderMode();
