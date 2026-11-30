@@ -103,6 +103,9 @@ body.nav #wikiPanel{bottom:calc(var(--navbar,96px) + 12px);max-height:min(45vh,4
 .wk .a{display:flex;gap:8px}
 .wk .a button,.wk .a a{height:30px;padding:0 10px;border-radius:9px;background:var(--card2);color:var(--acc);font-weight:800;font-size:12px;display:inline-flex;align-items:center;text-decoration:none}
 .wkmsg{padding:18px 6px;text-align:center;color:var(--sub);font-size:14px;line-height:1.6}
+.wikiPanel-k,#wkKind{margin-bottom:8px}
+#wkKind button{height:30px;font-size:13px}
+.wk .k{display:inline-block;margin-left:6px;font-size:11px;color:var(--sub);font-weight:700}
 .wkf{display:block;margin-top:6px;font-size:10px;color:var(--sub);text-align:right}
 .wikiPin{width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid #0ea5e9;display:grid;place-items:center;font-size:14px;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer}
 .wikiPin.sel{border-color:#ef4444;transform:scale(1.25)}
@@ -495,8 +498,9 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 </div>
 <div id="wikiPanel" class="hide">
   <div class="wkh"><b>周辺の豆知識</b><div class="seg" id="wkWhere"><button data-v="here">現在地</button><button data-v="dest">目的地</button></div><button id="wkClose" aria-label="閉じる">✕</button></div>
+  <div class="seg wide" id="wkKind"><button data-v="fun">観光・遊び</button><button data-v="all">すべての記事</button></div>
   <div id="wkList"></div>
-  <small class="wkf">出典：Wikipedia（CC BY-SA）・半径 5km</small>
+  <small class="wkf" id="wkFoot">出典：Wikipedia（CC BY-SA）・半径 5km</small>
 </div>
 <div id="poiCard" class="hide">
   <div class="pch"><i id="pcIc"></i><div class="pct"><b id="pcName"></b><small id="pcSub"></small></div><button id="pcClose" aria-label="閉じる">✕</button></div>
@@ -599,8 +603,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 48;
-const APP_NEWS = ['「📖 豆知識」ボタン：現在地か目的地の 5km 以内の Wikipedia の記事を一覧（押したときだけ調べる）', '記事の場所を地図で見る・そこへ行く・Wikipedia で読む', '電波が無いときも元のルートで案内を続ける・地図の絵を保存'];
+const APP_VER = 49;
+const APP_NEWS = ['豆知識に「観光・遊び」：地図データの観光・遊びのスポットと Wikipedia の観光系の記事を合わせて表示（重なりは1つに）', '「すべての記事」に切り替えると、これまでどおり Wikipedia の記事をすべて表示'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1447,11 +1451,12 @@ $('pcVia').onclick = () => {
 };
 
 // ===== 周辺の豆知識（Wikipedia：位置から記事を探す GeoSearch ＋ 記事の冒頭）。ボタンを押したときだけ聞く =====
-let wikiWhere = 'here', wikiPins = [], wikiItems = [], wikiBusy = false;
+let wikiWhere = 'here', wikiPins = [], wikiItems = [], wikiBusy = false, wikiKind = store.get('wikiKind', 'fun');
 function wikiClear() { wikiPins.forEach(m => m.remove()); wikiPins = []; wikiItems = []; }
 function wikiClose() { $('wikiPanel').classList.add('hide'); wikiClear(); }
 function wikiMsg(t) { $('wkList').innerHTML = `<div class="wkmsg">${t}</div>`; }
-function renderWikiWhere() { document.querySelectorAll('#wkWhere button').forEach(b => { b.classList.toggle('on', b.dataset.v === wikiWhere); b.disabled = b.dataset.v === 'dest' && !dest; }); }
+function renderWikiWhere() {
+  document.querySelectorAll('#wkKind button').forEach(b => b.classList.toggle('on', b.dataset.v === wikiKind)); document.querySelectorAll('#wkWhere button').forEach(b => { b.classList.toggle('on', b.dataset.v === wikiWhere); b.disabled = b.dataset.v === 'dest' && !dest; }); }
 $('wikiBtn').onclick = () => {
   if (!$('wikiPanel').classList.contains('hide')) { wikiClose(); return; }
   $('poiCard').classList.add('hide');
@@ -1459,42 +1464,110 @@ $('wikiBtn').onclick = () => {
   $('wikiPanel').classList.remove('hide'); renderWikiWhere(); wikiSearch();
 };
 $('wkClose').onclick = wikiClose;
+document.querySelectorAll('#wkKind button').forEach(b => b.onclick = () => { wikiKind = b.dataset.v; store.set('wikiKind', wikiKind); renderWikiWhere(); wikiSearch(); });
 document.querySelectorAll('#wkWhere button').forEach(b => b.onclick = () => { if (b.disabled) return; wikiWhere = b.dataset.v; renderWikiWhere(); wikiSearch(); });
+// Wikipedia に聞く（12 秒で打ち切り）
+async function wikiApi(params) {
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 12000);
+  try {
+    const res = await fetch('https://ja.wikipedia.org/w/api.php?action=query&format=json&origin=*&' + params, {signal: ac.signal});
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } finally { clearTimeout(tm); }
+}
+// 記事の冒頭（最大 20 件ずつ）
+async function wikiExtracts(by, list) {
+  const out = {};
+  for (let k = 0; k < list.length; k += 20) {
+    const part = list.slice(k, k + 20);
+    try {
+      const j = await wikiApi(`prop=extracts&exintro=1&explaintext=1&exlimit=20&exchars=220&redirects=1&${by}=` + part.map(encodeURIComponent).join('%7C'));
+      const q = j.query || {}, back = {};
+      (q.redirects || []).forEach(r => back[r.to] = r.from);
+      Object.values(q.pages || {}).forEach(p => { if (p.extract != null) { out[p.pageid] = p.extract; out[p.title] = p.extract; if (back[p.title]) out[back[p.title]] = p.extract; } });
+    } catch (e) {}
+  }
+  return out;
+}
+const shortEx = t => { let ex = (t || '').replace(/\s+/g, ' ').replace(/（[^）]{0,60}）/g, '').trim(); return ex.length > 150 ? ex.slice(0, 150) + '…' : ex; };
+// 観光・遊びの見分け
+const FUN_RE = /観光|名所|公園|庭園|神社|寺院|寺$|寺\b|城|博物館|美術館|資料館|記念館|動物園|水族館|植物園|遊園地|テーマパーク|温泉|滝|展望|景勝|史跡|遺跡|古墳|道の駅|キャンプ|牧場|海水浴|渓谷|名勝|天然記念物|文化財|国宝|稲荷|八幡|天満宮|大社|山$|峠|湖$|ダム|祭|ランド|パーク|園$/;
+const NOFUN_RE = /駅$|学校|大学|高等学校|中学校|小学校|病院|株式会社|会社|線$|道路|号線|インターチェンジ|ジャンクション|郵便局|警察|消防|発電所|工場|団地|橋$|市$|町$|村$|区$|郡$|役所|役場|センター$|放送|空港$/;
+function funIcon(t) {
+  if (!t) return '📖';
+  if (/castle/.test(t.historic) || /城/.test(t.name || '')) return '🏯';
+  if (t.amenity === 'place_of_worship') return /shinto/.test(t.religion || '') || /神社|稲荷|宮/.test(t.name || '') ? '⛩️' : '🛕';
+  return {museum: '🏛️', gallery: '🖼️', theme_park: '🎡', zoo: '🦁', aquarium: '🐟', viewpoint: '🔭', camp_site: '⛺', picnic_site: '🧺', attraction: '⭐'}[t.tourism]
+    || {water_park: '🏊', garden: '🌷', nature_reserve: '🌲', park: '🌳'}[t.leisure] || {waterfall: '💧', peak: '⛰️'}[t.natural] || (t.historic ? '🏺' : '📍');
+}
+function funKind(t) {
+  if (!t) return 'Wikipedia';
+  return {museum: '博物館', gallery: '美術館', theme_park: 'テーマパーク', zoo: '動物園', aquarium: '水族館', viewpoint: '展望地', camp_site: 'キャンプ場', picnic_site: 'ピクニック', attraction: '観光地'}[t.tourism]
+    || {water_park: 'プール', garden: '庭園', nature_reserve: '自然', park: '公園'}[t.leisure] || {waterfall: '滝', peak: '山'}[t.natural]
+    || (t.amenity === 'place_of_worship' ? (/shinto/.test(t.religion || '') ? '神社' : '寺社') : t.historic ? '史跡' : '');
+}
 async function wikiSearch() {
   if (wikiBusy) return;
   const c = wikiWhere === 'dest' && dest ? dest.p : (me || center());
   const label = wikiWhere === 'dest' && dest ? '目的地' : me ? '現在地' : '地図の中心';
+  const fun = wikiKind === 'fun', R = 5000, ll = `${c[1].toFixed(5)},${c[0].toFixed(5)}`;
   wikiClear(); wikiMsg(`${label}の周りを調べています…`);
+  $('wkFoot').textContent = fun ? '出典：OpenStreetMap・Wikipedia（CC BY-SA）・半径 5km' : '出典：Wikipedia（CC BY-SA）・半径 5km';
   wikiBusy = true;
-  let j;
+  let items = [], wikiOk = false, mapOk = false;
+  // ① Wikipedia：位置から記事を探す（観光・遊びのときはカテゴリも見る）
+  let wp = [];
   try {
-    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 12000);
-    const u = 'https://ja.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=geosearch'
-      + `&ggscoord=${c[1].toFixed(5)}%7C${c[0].toFixed(5)}&ggsradius=5000&ggslimit=20`
-      + '&prop=coordinates%7Cextracts&exintro=1&explaintext=1&exlimit=20&exchars=220';
-    const res = await fetch(u, {signal: ac.signal}); clearTimeout(tm);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    j = await res.json();
-  } catch (e) {
+    const j = await wikiApi(`generator=geosearch&ggscoord=${c[1].toFixed(5)}%7C${c[0].toFixed(5)}&ggsradius=${R}&ggslimit=${fun ? 50 : 20}`
+      + (fun ? '&prop=coordinates%7Ccategories&clshow=!hidden&cllimit=max' : '&prop=coordinates%7Cextracts&exintro=1&explaintext=1&exlimit=20&exchars=220'));
+    wp = Object.values((j.query || {}).pages || {}).filter(p => p.coordinates && p.coordinates[0]);
+    wikiOk = true;
+  } catch (e) { logLine('豆知識：Wikipedia 失敗（' + (e.name === 'AbortError' ? '時間切れ' : e.message) + '）'); }
+  if (fun) wp = wp.filter(p => !NOFUN_RE.test(p.title) && (FUN_RE.test(p.title) || (p.categories || []).some(ct => FUN_RE.test(ct.title) && !/駅|学校|企業/.test(ct.title))));
+  wp.forEach(p => items.push({title: p.title, p: [p.coordinates[0].lon, p.coordinates[0].lat], id: p.pageid, ex: p.extract, tags: null, src: 'wiki'}));
+  // ② 地図データ：観光・遊びの印（観光・遊びのときだけ）
+  if (fun) {
+    try {
+      const a = `(around:${R},${ll})`;
+      const j = await overpass(`[out:json][timeout:25];(nwr["tourism"~"^(attraction|museum|gallery|theme_park|zoo|aquarium|viewpoint|camp_site|picnic_site)$"]["name"]${a};`
+        + `nwr["leisure"~"^(water_park|garden|nature_reserve)$"]["name"]${a};nwr["leisure"="park"]["name"]["name"!~"児童|街区|ちびっこ|緑地|広場"]${a};`
+        + `nwr["historic"~"^(castle|ruins|archaeological_site|monument|memorial)$"]["name"]${a};nwr["amenity"="place_of_worship"]["wikipedia"]${a};nwr["natural"~"^(waterfall|peak)$"]["name"]${a};);out center tags 150;`);
+      mapOk = true;
+      for (const el of j.elements || []) {
+        const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon, name = t['name:ja'] || t.name;
+        if (lat == null || !name) continue;
+        const wt = (t.wikipedia || '').startsWith('ja:') ? t.wikipedia.slice(3) : null, pp = [lon, lat];
+        // Wikipedia の記事と同じものは1つにまとめる（記事名が一致、または同じ名前で 300m 以内）
+        const same = items.find(x => x.src === 'wiki' && (x.title === wt || (x.title.replace(/\s/g, '') === name.replace(/\s/g, '') && hav(x.p, pp) < 300)));
+        if (same) { same.tags = t; same.src = 'both'; continue; }
+        if (items.some(x => x.src !== 'wiki' && x.title === name && hav(x.p, pp) < 300)) continue;
+        items.push({title: name, p: pp, wt, tags: t, src: 'map'});
+      }
+    } catch (e) { logLine('豆知識：地図データ 失敗（' + ovErr + '）'); }
+  }
+  if (!wikiOk && !mapOk) {
     wikiBusy = false;
-    wikiMsg('Wikipedia に接続できませんでした。<br>電波の良い所でもう一度押してください。<br><small>（ナビの案内には影響しません）</small>');
-    logLine('豆知識：失敗（' + (e.name === 'AbortError' ? '時間切れ' : e.message) + '）');
+    wikiMsg('Wikipedia・地図データに接続できませんでした。<br>電波の良い所でもう一度押してください。<br><small>（ナビの案内には影響しません）</small>');
     return;
   }
+  items.forEach(x => x.d = hav(c, x.p));
+  items.sort((a, b) => a.d - b.d); items = items.slice(0, 40);
+  // ③ 概要が無いものは Wikipedia の冒頭を取る（記事 ID か、地図データに書かれた記事名で）
+  if (fun) {
+    const ids = items.filter(x => x.id && !x.ex).map(x => x.id), titles = items.filter(x => !x.id && x.wt).map(x => x.wt);
+    const exA = ids.length ? await wikiExtracts('pageids', ids) : {}, exB = titles.length ? await wikiExtracts('titles', titles) : {};
+    items.forEach(x => { if (!x.ex) x.ex = (x.id && exA[x.id]) || (x.wt && exB[x.wt]) || ''; if (x.wt && !x.id) x.link = 'https://ja.wikipedia.org/wiki/' + encodeURIComponent(x.wt); });
+  }
   wikiBusy = false;
-  const pages = Object.values((j.query || {}).pages || {}).filter(p => p.coordinates && p.coordinates[0]);
-  if (!pages.length) { wikiMsg(`${label}から 5km 以内に Wikipedia の記事が見つかりませんでした。`); return; }
-  wikiItems = pages.map(p => {
-    const pp = [p.coordinates[0].lon, p.coordinates[0].lat];
-    let ex = (p.extract || '').replace(/\s+/g, ' ').replace(/（[^）]{0,60}）/g, '').trim();   // 読みがななどの（）は省く
-    if (ex.length > 150) ex = ex.slice(0, 150) + '…';
-    return {title: p.title, p: pp, d: hav(c, pp), ex, id: p.pageid};
-  }).sort((a, b) => a.d - b.d);
-  $('wkList').innerHTML = wikiItems.map((x, i) => `<div class="wk" data-i="${i}"><div class="t"><b>${esc(x.title)}</b><small>${fmtDist(x.d)}</small></div>`
-    + (x.ex ? `<p>${esc(x.ex)}</p>` : '<p>（概要はありません）</p>')
-    + `<div class="a"><button data-show="${i}">地図で見る</button><button data-go="${i}">ここへ行く</button><a href="https://ja.wikipedia.org/?curid=${x.id}" target="_blank" rel="noopener">Wikipedia で読む</a></div></div>`).join('');
+  if (!items.length) { wikiMsg(`${label}から 5km 以内に${fun ? '観光・遊びのスポット' : ' Wikipedia の記事'}が見つかりませんでした。` + (fun ? '<br>「すべての記事」に切り替えると出るかもしれません。' : '')); return; }
+  wikiItems = items.map(x => ({...x, ex: shortEx(x.ex), icon: fun ? funIcon(x.tags) : '📖', kind: fun ? funKind(x.tags) : '',
+    link: x.link || (x.id ? 'https://ja.wikipedia.org/?curid=' + x.id : null)}));
+  $('wkList').innerHTML = wikiItems.map((x, i) => `<div class="wk" data-i="${i}"><div class="t"><b>${x.icon} ${esc(x.title)}${x.kind ? `<span class="k">${esc(x.kind)}</span>` : ''}</b><small>${fmtDist(x.d)}</small></div>`
+    + (x.ex ? `<p>${esc(x.ex)}</p>` : '')
+    + `<div class="a"><button data-show="${i}">地図で見る</button><button data-go="${i}">ここへ行く</button>${x.link ? `<a href="${x.link}" target="_blank" rel="noopener">Wikipedia で読む</a>` : ''}</div></div>`).join('');
+  logLine(`豆知識：${wikiItems.length}件（${fun ? `地図のみ ${items.filter(x => x.src === 'map').length}・両方 ${items.filter(x => x.src === 'both').length}・Wikipedia のみ ${items.filter(x => x.src === 'wiki').length}` : 'Wikipedia'}）`);
   wikiItems.forEach((x, i) => {
-    const el = document.createElement('div'); el.className = 'wikiPin'; el.textContent = '📖';
+    const el = document.createElement('div'); el.className = 'wikiPin'; el.textContent = x.icon;
     el.addEventListener('click', e => { e.stopPropagation(); wikiFocus(i); });
     wikiPins.push(new maplibregl.Marker({element: el}).setLngLat(x.p).addTo(map));
   });
