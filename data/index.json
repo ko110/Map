@@ -51,6 +51,76 @@
    "src": "日進市オープンデータ（観光施設一覧・公衆トイレ一覧、CC BY 4.0）"
   },
   {
+   "id": "ichinomiya",
+   "file": "ichinomiya.json",
+   "ver": "2026-12-01",
+   "name": "一宮市",
+   "src": "一宮市オープンデータ（行政施設・博物館・観光施設・文化広場・公園・車椅子対応/オストメイト対応/ユニバーサルシートのあるトイレ、CC BY 4.0）"
+  },
+  {
+   "id": "nishio",
+   "file": "nishio.json",
+   "ver": "2026-12-01",
+   "name": "西尾市",
+   "src": "西尾市オープンデータ（公共施設・観光名所・神社仏閣・公園、CC BY 4.0）"
+  },
+  {
+   "id": "kiyosu",
+   "file": "kiyosu.json",
+   "ver": "2026-12-01",
+   "name": "清須市",
+   "src": "清須市オープンデータ（公共施設一覧・観光施設一覧、CC BY 4.0）"
+  },
+  {
+   "id": "anjo",
+   "file": "anjo.json",
+   "ver": "2026-12-01",
+   "name": "安城市",
+   "src": "安城市オープンデータ（観光地一覧、CC BY 4.0）"
+  },
+  {
+   "id": "kariya",
+   "file": "kariya.json",
+   "ver": "2026-12-01",
+   "name": "刈谷市",
+   "src": "刈谷市オープンデータ（観光施設一覧・公衆トイレ一覧、CC BY 4.0）"
+  },
+  {
+   "id": "nagakute",
+   "file": "nagakute.json",
+   "ver": "2026-12-01",
+   "name": "長久手市",
+   "src": "長久手市オープンデータ（公共施設一覧・観光施設一覧・公衆トイレ一覧、CC BY 4.0）"
+  },
+  {
+   "id": "inazawa",
+   "file": "inazawa.json",
+   "ver": "2026-12-01",
+   "name": "稲沢市",
+   "src": "稲沢市オープンデータ（公共施設一覧・観光施設一覧、CC BY 4.0）"
+  },
+  {
+   "id": "inuyama",
+   "file": "inuyama.json",
+   "ver": "2026-12-01",
+   "name": "犬山市",
+   "src": "犬山市オープンデータ（観光施設・文化財施設・公衆トイレ、CC BY 4.0）"
+  },
+  {
+   "id": "handa",
+   "file": "handa.json",
+   "ver": "2026-12-01",
+   "name": "半田市",
+   "src": "半田市オープンデータ（文化スポーツ施設・観光施設・公園、CC BY 4.0）"
+  },
+  {
+   "id": "kanie",
+   "file": "kanie.json",
+   "ver": "2026-12-01",
+   "name": "蟹江町",
+   "src": "蟹江町オープンデータ（公共施設・観光施設・公園、CC BY 4.0）"
+  },
+  {
    "id": "aichi-toilet",
    "file": "aichi-toilet.json",
    "ver": "2026-12-01",
