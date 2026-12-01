@@ -101,7 +101,7 @@ body.nav #poiBar button i{font-size:21px}
 .resbar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line);font-size:13px;color:var(--sub);font-weight:700}
 .resbar button{height:30px;padding:0 12px;border-radius:9px;background:var(--card2);color:var(--ink);font-weight:800;font-size:13px}
 #reSearch{position:fixed;z-index:19;left:50%;transform:translateX(-50%);top:calc(var(--top) + 74px);height:40px;padding:0 16px;border-radius:20px;background:var(--card);color:var(--blue);font-weight:800;font-size:14px;box-shadow:var(--shadow)}
-body.reson #reSearch{display:none}
+body.reson.resfull #reSearch{display:none}
 .poiPin{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:18px;background:#fff;border:3px solid var(--c,#16a34a);box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer}
 .viaPin{width:26px;height:26px;border-radius:50%;background:var(--warn);border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:grid;place-items:center;color:#111;font-weight:900;font-size:13px}
 #wikiPanel{position:fixed;z-index:34;left:10px;right:10px;bottom:calc(var(--bot) + 12px);max-height:min(58vh,520px);display:flex;flex-direction:column;background:var(--card);color:var(--ink);border-radius:18px;box-shadow:var(--shadow);padding:12px 12px 8px}
@@ -707,8 +707,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 {
 // このスマホで初めて開いたか（何か保存してあれば「使ったことがある」）。ほかの処理が保存する前に調べる
 const HAD_DATA = (() => { try { return Object.keys(localStorage).some(k => k.startsWith('car.')); } catch (e) { return true; } })();
-const APP_VER = 83;
-const APP_NEWS = ['検索結果を地図にもピンで出すようにしました（20件まで）。キーボードを閉じると一覧が小さくなり、ピンが全部見えるように地図が合います', 'ピンの位置がずれていたのを直しました', 'ピンを押すとその場所の画面に。地図を動かすと「このエリアで再検索」が出ます'];
+const APP_VER = 84;
+const APP_NEWS = ['検索結果を地図にもピンで出すようにしました（20件まで）。キーボードを閉じると一覧が小さくなり、ピンが全部見えるように地図が合います', '「駐車場」などジャンルで探したとき、自転車駐車場やトイレなど別の種類は出さないように', '「このエリアで再検索」は、一覧が小さいときや閉じているときに地図を動かすと出ます', 'ピンを押すとその場所の画面に。地図を動かすと「このエリアで再検索」が出ます'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1401,14 +1401,14 @@ function row(i, x) {
     <div><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div><span class="km">${me ? esc(fmtDist(hav(me, x.p))) : ''}</span></button>`;
 }
 function showList(html, keep) {
-  $('results').innerHTML = html; $('results').classList.toggle('hide', !html); document.body.classList.toggle('reson', !!html);
-  if (!keep) { clearResPins(); $('results').classList.remove('mini'); }
+  $('results').innerHTML = html; $('results').classList.toggle('hide', !html); document.body.classList.toggle('reson', !!html); syncResFull();
+  if (!keep) { clearResPins(); $('results').classList.remove('mini'); syncResFull(); }
 }
 // ===== 検索結果を地図にもピンで出す（Googleマップのように）=====
 let resPins = [], resEls = [], resPts = [], resSeq = {}, resMoved = false, resProg = false;
 function resBar() { return ''; }   // 一覧の上の帯（件数・地図を広く）は setResPins で付ける
 function clearResPins() { resPins.forEach(m => m.remove()); resPins = []; resEls = []; resPts = []; $('reSearch').classList.add('hide'); }
-function hideList() { $('results').classList.add('hide'); document.body.classList.remove('reson'); placeReSearch(); }
+function hideList() { $('results').classList.add('hide'); document.body.classList.remove('reson'); syncResFull(); }
 function setResPins(list, final) {
   resPins.forEach(m => m.remove()); resPins = []; resEls = [];
   const pts = list.filter(x => x && x.p && x.src !== 'll');
@@ -1432,8 +1432,9 @@ function fitRes() {
   try { map.fitBounds(bb, {padding: {top: Math.min(top + 30, innerHeight * .55), bottom: 130, left: 50, right: 70}, maxZoom: 16, duration: 600}); } catch (e) {}
   setTimeout(() => { resProg = false; }, 800);
 }
+function syncResFull() { const r = $('results'); document.body.classList.toggle('resfull', !r.classList.contains('hide') && !r.classList.contains('mini')); if (window.placeReSearch) placeReSearch(); }
 function miniList(on) {
-  $('results').classList.toggle('mini', on);
+  $('results').classList.toggle('mini', on); syncResFull();
   const b = $('resMini'); if (b) b.textContent = on ? '一覧を広げる' : '地図を広く見る';
 }
 function placeReSearch() {
@@ -1952,7 +1953,9 @@ async function suggest(q0, opt = {}) {
       return (fx === fy && d < 150) || (d < 50 && (fx.includes(fy) || fy.includes(fx))); };
     const addAll = list => list.forEach(x => { if (!merged.some(y => dup(x, y))) merged.push(x); });
     addAll(areaNear); addAll(odr); addAll(near); addAll(hwy); addAll(tiles); addAll(poi);   // オープンデータ（市・県の公式）を優先   // 先に入れたもの（支店名つき）を優先
-    const all = [...gsi, ...merged.filter(x => !gsi.some(g => hav(g.p, x.p) < 60))].filter(x => !local.some(l => hav(l.p, x.p) < 60));
+    // ジャンルで探したとき（例：駐車場）は、別のジャンルの施設（自転車駐車場・駐車場トイレなど）を名前に含んでいても出さない
+    const othK = cat ? new Set(CATS.filter(o => o !== cat).flatMap(o => o.omt).filter(k => !cat.omt.includes(k))) : null;
+    const all = [...gsi, ...merged.filter(x => !gsi.some(g => hav(g.p, x.p) < 60))].filter(x => !local.some(l => hav(l.p, x.p) < 60) && !(othK && x.kind && othK.has(x.kind)));
     const api = all.map(x => [score(x), x]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
     const destF = atDest.filter(x => !local.some(l => hav(l.p, x.p) < 60));
     const alongF = along.filter(x => !local.some(l => hav(l.p, x.p) < 60) && !destF.some(a => hav(a.p, x.p) < 80));
