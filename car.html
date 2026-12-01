@@ -92,11 +92,11 @@ body.nav #poiBar{top:auto;left:12px;bottom:calc(var(--navbar,96px) + 80px);flex-
 body.nav #poiBar button{width:46px;height:46px;padding:0;justify-content:center;border-radius:50%}
 body.nav #poiBar button span{display:none}
 body.nav #poiBar button i{font-size:21px}
-.rpin{width:30px;height:30px;cursor:pointer}
-.rpin i{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#475569;color:#fff;font-style:normal;font-size:15px;font-weight:900;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.45)}
-.rpin span{position:absolute;top:32px;left:50%;transform:translateX(-50%);max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;font-weight:800;color:var(--ink);text-shadow:0 0 3px var(--bg,#0b1220),0 0 3px var(--bg,#0b1220),0 0 2px var(--bg,#0b1220);pointer-events:none}
-.rpin.k-cvs i{background:#2563eb}.rpin.k-fuel i{background:#dc2626}.rpin.k-park i{background:#1d4ed8}.rpin.k-food i{background:#ea580c}.rpin.k-med i{background:#be123c}.rpin.k-green i{background:#15803d}.rpin.k-hwy i{background:#047857}.rpin.gsi i{background:#0e7490;font-size:10px}.rpin.fav i{background:#f59e0b}
-.rpin.sel{z-index:3!important}.rpin.sel i{transform:scale(1.25);background:#ef4444;transition:transform .15s}
+.rpin{width:38px;height:38px;cursor:pointer}
+.rpin i{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#e11d48;color:#fff;font-style:normal;font-size:19px;font-weight:900;border:3px solid #fff;box-shadow:0 0 0 2px rgba(225,29,72,.45),0 3px 8px rgba(0,0,0,.5);box-sizing:border-box}
+.rpin span{position:absolute;top:40px;left:50%;transform:translateX(-50%);max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;font-weight:800;color:var(--ink);text-shadow:0 0 3px var(--bg,#0b1220),0 0 3px var(--bg,#0b1220),0 0 2px var(--bg,#0b1220);pointer-events:none}
+.rpin.gsi i{font-size:12px}
+.rpin.sel{z-index:3!important}.rpin.sel i{transform:scale(1.3);background:#9f1239;border-color:#fde047;transition:transform .15s}
 #results.mini{max-height:min(30vh,240px)}
 .resbar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line);font-size:13px;color:var(--sub);font-weight:700}
 .resbar button{height:30px;padding:0 12px;border-radius:9px;background:var(--card2);color:var(--ink);font-weight:800;font-size:13px}
@@ -707,8 +707,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 {
 // このスマホで初めて開いたか（何か保存してあれば「使ったことがある」）。ほかの処理が保存する前に調べる
 const HAD_DATA = (() => { try { return Object.keys(localStorage).some(k => k.startsWith('car.')); } catch (e) { return true; } })();
-const APP_VER = 84;
-const APP_NEWS = ['検索結果を地図にもピンで出すようにしました（20件まで）。キーボードを閉じると一覧が小さくなり、ピンが全部見えるように地図が合います', '「駐車場」などジャンルで探したとき、自転車駐車場やトイレなど別の種類は出さないように', '「このエリアで再検索」は、一覧が小さいときや閉じているときに地図を動かすと出ます', 'ピンを押すとその場所の画面に。地図を動かすと「このエリアで再検索」が出ます'];
+const APP_VER = 85;
+const APP_NEWS = ['検索結果のピンを赤・大きめにして、地図の施設アイコン（コンビニなど）と見分けやすくしました', '「このエリアで再検索」で遠くの場所が混ざるのを修正。そのエリアの中だけを探します', '「駐車場」などジャンルで探したときは、自転車駐車場やトイレなど別の種類は出しません'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1955,7 +1955,7 @@ async function suggest(q0, opt = {}) {
     addAll(areaNear); addAll(odr); addAll(near); addAll(hwy); addAll(tiles); addAll(poi);   // オープンデータ（市・県の公式）を優先   // 先に入れたもの（支店名つき）を優先
     // ジャンルで探したとき（例：駐車場）は、別のジャンルの施設（自転車駐車場・駐車場トイレなど）を名前に含んでいても出さない
     const othK = cat ? new Set(CATS.filter(o => o !== cat).flatMap(o => o.omt).filter(k => !cat.omt.includes(k))) : null;
-    const all = [...gsi, ...merged.filter(x => !gsi.some(g => hav(g.p, x.p) < 60))].filter(x => !local.some(l => hav(l.p, x.p) < 60) && !(othK && x.kind && othK.has(x.kind)));
+    const all = [...gsi, ...merged.filter(x => !gsi.some(g => hav(g.p, x.p) < 60))].filter(x => !local.some(l => hav(l.p, x.p) < 60) && !(othK && x.kind && othK.has(x.kind)) && !(opt.at && hav(c, x.p) > (opt.r || 15000) * 1.3));   // 再検索：そのエリアの外は出さない
     const api = all.map(x => [score(x), x]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
     const destF = atDest.filter(x => !local.some(l => hav(l.p, x.p) < 60));
     const alongF = along.filter(x => !local.some(l => hav(l.p, x.p) < 60) && !destF.some(a => hav(a.p, x.p) < 80));
@@ -1997,7 +1997,9 @@ async function suggest(q0, opt = {}) {
   }
   // IC・SA・PA などが保存データで見つかったときは、近くのお店検索はしない（無駄な通信をしない）。地図上で見つかっていれば、範囲を広げない
   const hwyQ = hwy.length && /(ic|インター|jct|ジャンクション|sa|pa|サービスエリア|パーキングエリア|料金所)$/i.test(foldQ(q0));
-  if (nearOn && (!split || ns) && !hwyQ) ovJob(nearSearch({q, alt: normQ(q0), c, r: opt.r || (cat ? cat.r : 15000), cat, signal: ac.signal, wide: !tiles.length && !hwy.length}).then(r => { near = r; }));
+  // 「このエリアで再検索」でジャンル（駐車場など）のときは、名前での検索はせず種類だけで（広い範囲だと重くて失敗しやすいため）。範囲も広げない
+  const reCat = !!(opt.at && cat);
+  if (nearOn && (!split || ns) && !hwyQ) ovJob(nearSearch({q: reCat ? '' : q, alt: reCat ? '' : normQ(q0), c, r: opt.r || (cat ? cat.r : 15000), cat, signal: ac.signal, wide: !opt.at && !tiles.length && !hwy.length}).then(r => { near = r; }));
   // ③ ルートを出しているとき：この先のルート沿い（約40km）で探して、先頭に「ルート沿い」としてまとめる
   // 目的地を決めているとき、駐車場は「目的地の近く」を一番上に（約800m。無ければ広げる）
   const parkQ = cat && cat.label === '駐車場';
@@ -2153,7 +2155,8 @@ $('reSearch').onclick = () => {
   const q = normQ($('q').value); if (!q) return;
   $('reSearch').classList.add('hide');
   const b = map.getBounds(), c = map.getCenter().toArray();
-  const r = Math.max(300, Math.min(15000, hav(c, [b.getEast(), b.getNorth()]) * .85));
+  const cat = catOf(q);   // ジャンルは、そのジャンルの範囲の3倍まで（駐車場なら4.5km）。広すぎると数が多すぎて取りこぼす
+  const r = Math.max(300, Math.min(cat ? cat.r * 3 : 15000, hav(c, [b.getEast(), b.getNorth()]) * .85));
   logLine(`このエリアで再検索：「${q}」半径${(r / 1000).toFixed(1)}km`);
   suggest(q, {at: c, r});
 };
