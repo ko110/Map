@@ -380,6 +380,16 @@ body.nav #regPill{display:none}
 #dlAsk .dlc{background:var(--card);border-radius:20px;padding:18px;max-width:360px;box-shadow:var(--shadow)}
 #dlAsk p{font-size:15px;line-height:1.6;color:var(--ink)}
 #news .newsOk{width:100%;height:44px;margin-top:12px}
+#news.guide{width:min(340px,calc(100% - 40px));padding:20px 20px 16px}
+#news .gtitle{font-size:19px;color:var(--ink);margin-bottom:10px}
+#news .glist{padding-left:1.1em;font-size:15px;line-height:1.55}
+#news .glist li{margin-bottom:6px}
+#news .gnote{display:block;margin-top:4px;font-size:12.5px;color:var(--sub);line-height:1.45}
+#news .gdots{display:flex;justify-content:center;gap:7px;margin:12px 0 10px}
+#news .gdots i{width:7px;height:7px;border-radius:50%;background:var(--line,#475569)}
+#news .gdots i.on{background:var(--acc,#3b82f6);width:18px;border-radius:4px}
+#news .gbtns{display:flex;gap:8px}
+#news .gbtns .btn{flex:1;height:44px}
 #news{position:fixed;z-index:50;left:50%;top:40%;transform:translate(-50%,-50%);width:min(320px,calc(100% - 48px));background:var(--card);border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.4);padding:16px 18px;transition:opacity .35s}
 #news.out{opacity:0}
 #news b{display:block;font-size:13px;color:var(--acc);margin-bottom:4px}
@@ -587,6 +597,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="sh">試す</div>
   <button class="btn sec" id="sDemo" style="width:100%;height:42px">割り込みテスト（分岐の画面と音声を順番に再生）</button>
   <div class="sh">この版について</div>
+  <button class="btn sec" id="sGuide" style="width:100%;height:42px;margin-bottom:8px">使い方を見る</button>
   <button class="btn sec" id="sNews" style="width:100%;height:42px">カーナビ v<span id="sVer"></span> の変更点を見る</button>
   </div>
   <div id="setMore">▼ 下にスクロールできます</div>
@@ -644,8 +655,10 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 71;
-const APP_NEWS = ['地図の施設（セブン-イレブンなど）を長押し・タップすると、店名（支店名が分かれば「〇〇店」まで）・種類・営業時間・住所を表示（Googleマップのように）', '営業時間は分かりやすく日本語にし、簡単な書き方なら「営業中／営業時間外」も表示', 'タップで開くのは設定（地図タブ）で ON/OFF。案内中は反応しません'];
+// このスマホで初めて開いたか（何か保存してあれば「使ったことがある」）。ほかの処理が保存する前に調べる
+const HAD_DATA = (() => { try { return Object.keys(localStorage).some(k => k.startsWith('car.')); } catch (e) { return true; } })();
+const APP_VER = 72;
+const APP_NEWS = ['初めて開いた人には、使い方の案内（3枚）を表示。設定の「データ」タブの「使い方を見る」からいつでも見られます', 'バージョン情報（このお知らせ）は、新しい版になったときだけ表示するように'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -681,7 +694,35 @@ function showSoundNote(close) {
   $('newsOk').onclick = () => { if (Date.now() - t0 > 700) close(); };   // 1枚目の OK を押した指で、すぐ閉じてしまわないように
   try { setTimeout(() => logLine('起動時の案内：マナーモードの注意を表示'), 0); } catch (e) {}
 }
-showNews(true);
+// ===== 初めて開いた人向けの案内（3枚）=====
+const GUIDE = [
+  ['⚠️ 使うときの注意', ['お気に入りや履歴は、このスマホの中だけに保存されます', '渋滞は考慮しません', '地図にない店や、閉店した店が出ることがあります', 'このあと位置情報の許可が出たら「許可」を押してください']],
+  ['🔔 音声案内について', ['マナーモードだと音声が鳴りません（解除してください）', 'イヤホンをつけていれば、マナーモードでも音声が聞こえます', 'マナーモードのまま鳴らす設定もあります（設定 → 案内）<small class="gnote">※ マナーモードのまま ON にすると、再生中の音楽や動画が止まる場合があります</small>']],
+  ['📖 使い方', ['検索欄で店や住所を探す →「ルート検索」→「案内開始」', '地図を長押しすると、そこを目的地にできます', '地図のお店のマークを押すと、店名や営業時間が見られます', '右下の歯車ボタンで設定を開く']],
+];
+function showGuide(i = 0) {
+  const el = $('news'), g = GUIDE[i], last = i === GUIDE.length - 1;
+  el.innerHTML = `<b class="gtitle">${g[0]}</b><ul class="glist">${g[1].map(t => `<li>${t}</li>`).join('')}</ul>`
+    + `<div class="gdots">${GUIDE.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>`
+    + `<div class="gbtns">${i > 0 ? '<button class="btn sec" id="gBack">戻る</button>' : ''}<button class="btn pri" id="newsOk">${last ? 'はじめる' : '次へ'}</button></div>`;
+  el.classList.remove('hide', 'out'); el.classList.add('guide');
+  const t0 = Date.now();
+  $('newsOk').onclick = () => {
+    if (Date.now() - t0 < 350) return;   // 前のページのボタンを押した指で、続けて押されないように
+    if (last) { el.classList.add('out'); setTimeout(() => { el.classList.add('hide'); el.classList.remove('guide'); }, 400); }
+    else showGuide(i + 1);
+  };
+  if ($('gBack')) $('gBack').onclick = () => showGuide(i - 1);
+}
+// 起動時：初めての人には案内（3枚）。使ったことがある人は、新しい版のときだけ変更点、そのあとマナーモードの注意
+{
+  const close = () => { const el = $('news'); el.classList.add('out'); setTimeout(() => el.classList.add('hide'), 400); };
+  const lastVer = store.get('lastVer', 0);
+  store.set('lastVer', APP_VER);
+  if (!HAD_DATA) { setTimeout(() => { try { logLine('初めての起動：使い方の案内を表示'); } catch (e) {} }, 0); showGuide(0); }
+  else if (lastVer < APP_VER) showNews(true);
+  else showSoundNote(close);
+}
 async function checkUpdate() {
   try {
     const t = await (await fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'})).text();
@@ -3918,6 +3959,7 @@ $('sDemo').onclick = demoStart;
 $('demoNext').onclick = () => demoStep(demoI + 1);
 $('demoEnd').onclick = demoStop;
 $('sNews').onclick = () => { $('setPanel').classList.add('hide'); showNews(); };
+$('sGuide').onclick = () => { $('setPanel').classList.add('hide'); showGuide(); };
 // データの消去
 document.querySelector('.dels').onclick = e => {
   const b = e.target.closest('[data-del]'); if (!b) return;
