@@ -92,6 +92,16 @@ body.nav #poiBar{top:auto;left:12px;bottom:calc(var(--navbar,96px) + 80px);flex-
 body.nav #poiBar button{width:46px;height:46px;padding:0;justify-content:center;border-radius:50%}
 body.nav #poiBar button span{display:none}
 body.nav #poiBar button i{font-size:21px}
+.rpin{position:relative;width:30px;height:30px;cursor:pointer}
+.rpin i{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#475569;color:#fff;font-style:normal;font-size:15px;font-weight:900;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.45)}
+.rpin span{position:absolute;top:32px;left:50%;transform:translateX(-50%);max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;font-weight:800;color:var(--ink);text-shadow:0 0 3px var(--bg,#0b1220),0 0 3px var(--bg,#0b1220),0 0 2px var(--bg,#0b1220);pointer-events:none}
+.rpin.k-cvs i{background:#2563eb}.rpin.k-fuel i{background:#dc2626}.rpin.k-park i{background:#1d4ed8}.rpin.k-food i{background:#ea580c}.rpin.k-med i{background:#be123c}.rpin.k-green i{background:#15803d}.rpin.k-hwy i{background:#047857}.rpin.gsi i{background:#0e7490;font-size:10px}.rpin.fav i{background:#f59e0b}
+.rpin.sel{z-index:3}.rpin.sel i{transform:scale(1.25);background:#ef4444;transition:transform .15s}
+#results.mini{max-height:min(30vh,240px)}
+.resbar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line);font-size:13px;color:var(--sub);font-weight:700}
+.resbar button{height:30px;padding:0 12px;border-radius:9px;background:var(--card2);color:var(--ink);font-weight:800;font-size:13px}
+#reSearch{position:fixed;z-index:19;left:50%;transform:translateX(-50%);top:calc(var(--top) + 74px);height:40px;padding:0 16px;border-radius:20px;background:var(--card);color:var(--blue);font-weight:800;font-size:14px;box-shadow:var(--shadow)}
+body.reson #reSearch{display:none}
 .poiPin{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:18px;background:#fff;border:3px solid var(--c,#16a34a);box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer}
 .viaPin{width:26px;height:26px;border-radius:50%;background:var(--warn);border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:grid;place-items:center;color:#111;font-weight:900;font-size:13px}
 #wikiPanel{position:fixed;z-index:34;left:10px;right:10px;bottom:calc(var(--bot) + 12px);max-height:min(58vh,520px);display:flex;flex-direction:column;background:var(--card);color:var(--ink);border-radius:18px;box-shadow:var(--shadow);padding:12px 12px 8px}
@@ -468,6 +478,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div id="pickHint" class="hide"><span>出発地を検索してください</span><button id="pickCancel">キャンセル</button></div>
   <div id="results" class="hide"></div>
 </div>
+<button id="reSearch" class="hide">🔍 このエリアで再検索</button>
 
 <!-- 検索候補をタップしたとき -->
 <div id="placeSheet" class="sheet hide">
@@ -696,8 +707,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 {
 // このスマホで初めて開いたか（何か保存してあれば「使ったことがある」）。ほかの処理が保存する前に調べる
 const HAD_DATA = (() => { try { return Object.keys(localStorage).some(k => k.startsWith('car.')); } catch (e) { return true; } })();
-const APP_VER = 81;
-const APP_NEWS = ['音声の「底上げ」を追加（設定 → 案内）。音声ファイルの小さい部分を持ち上げて聞き取りやすくします。オフ・弱め・強めで聞き比べられます'];
+const APP_VER = 82;
+const APP_NEWS = ['検索結果を地図にもピンで出すようにしました（20件まで）。キーボードを閉じると一覧が小さくなり、ピンが全部見えるように地図が合います', 'ピンを押すとその場所の画面に。地図を動かすと「このエリアで再検索」が出ます'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1389,7 +1400,47 @@ function row(i, x) {
   return `<button class="res" data-i="${i}"><span class="ic ${ic[0]}">${ic[1]}</span>
     <div><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div><span class="km">${me ? esc(fmtDist(hav(me, x.p))) : ''}</span></button>`;
 }
-function showList(html) { $('results').innerHTML = html; $('results').classList.toggle('hide', !html); document.body.classList.toggle('reson', !!html); }
+function showList(html, keep) {
+  $('results').innerHTML = html; $('results').classList.toggle('hide', !html); document.body.classList.toggle('reson', !!html);
+  if (!keep) { clearResPins(); $('results').classList.remove('mini'); }
+}
+// ===== 検索結果を地図にもピンで出す（Googleマップのように）=====
+let resPins = [], resEls = [], resPts = [], resSeq = {}, resMoved = false, resProg = false;
+function resBar() { return ''; }   // 一覧の上の帯（件数・地図を広く）は setResPins で付ける
+function clearResPins() { resPins.forEach(m => m.remove()); resPins = []; resEls = []; resPts = []; $('reSearch').classList.add('hide'); }
+function hideList() { $('results').classList.add('hide'); document.body.classList.remove('reson'); placeReSearch(); }
+function setResPins(list, final) {
+  resPins.forEach(m => m.remove()); resPins = []; resEls = [];
+  const pts = list.filter(x => x && x.p && x.src !== 'll');
+  resPts = pts.map(x => x.p);
+  pts.forEach(x => {
+    const ic = {gsi: ['gsi', '住所'], fav: ['fav', '★'], rec: ['', '🕘'], hot: ['fav', '🔥']}[x.src] || (x.station ? ['', '🚉'] : kindIc(x.hwy ? 'hwy' : x.kind) || ['', '📍']);
+    const el = document.createElement('div'); el.className = 'rpin ' + ic[0];
+    el.innerHTML = `<i>${esc(ic[1])}</i><span>${esc(String(x.name).slice(0, 16))}</span>`;
+    el.addEventListener('click', e => { e.stopPropagation(); document.querySelectorAll('.rpin.sel').forEach(p => p.classList.remove('sel')); el.classList.add('sel'); pickResult(x, true); });
+    resEls.push(el); resPins.push(new maplibregl.Marker({element: el, anchor: 'center'}).setLngLat(x.p).addTo(map));
+  });
+  const bar = $('results').querySelector('.resbar');
+  if (pts.length && !bar) $('results').insertAdjacentHTML('afterbegin', `<div class="resbar"><span>📍 地図に ${pts.length}件</span><button type="button" id="resMini">${$('results').classList.contains('mini') ? '一覧を広げる' : '地図を広く見る'}</button></div>`);
+  if (final && resSeq.fit && !resSeq.fitted && document.activeElement !== $('q')) { resSeq.fitted = true; fitRes(); }
+}
+function fitRes() {
+  if (!resPts.length || navigating) return;
+  const r = $('results'), top = r.classList.contains('hide') ? $('search').getBoundingClientRect().bottom : r.getBoundingClientRect().bottom;
+  const bb = new maplibregl.LngLatBounds(); resPts.forEach(p => bb.extend(p));
+  resProg = true;
+  try { map.fitBounds(bb, {padding: {top: Math.min(top + 30, innerHeight * .55), bottom: 130, left: 50, right: 70}, maxZoom: 16, duration: 600}); } catch (e) {}
+  setTimeout(() => { resProg = false; }, 800);
+}
+function miniList(on) {
+  $('results').classList.toggle('mini', on);
+  const b = $('resMini'); if (b) b.textContent = on ? '一覧を広げる' : '地図を広く見る';
+}
+function placeReSearch() {
+  const r = $('results'), b = $('reSearch');
+  const top = r.classList.contains('hide') ? $('search').getBoundingClientRect().bottom : r.getBoundingClientRect().bottom;
+  b.style.top = Math.round(top + 10) + 'px';
+}
 // ===== お気に入り（場所の画面の ☆ で登録。検索欄が空のときに一覧） =====
 let favs = store.get('favs', []);
 const isFav = x => favs.some(f => hav(f.p, x.p) < 30);
@@ -1434,7 +1485,17 @@ function showFavs() {
   if (rec.length) h += '<div class="sec-h">最近<button data-clear="1">履歴を消す</button></div>' + rec.map(r => add({...r, sub: subOf(r)}, 'rec')).join('');
   showList(h);
 }
-$('q').addEventListener('focus', () => { const q = normQ($('q').value); if (q.length < 2) showFavs(); else if (!$('results').innerHTML) suggest(q); });
+$('q').addEventListener('focus', () => {
+  const q = normQ($('q').value); $('reSearch').classList.add('hide');
+  if (q.length < 2) showFavs();
+  else if (!$('results').innerHTML) suggest(q);
+  else { $('results').classList.remove('hide'); document.body.classList.add('reson'); miniList(false); }
+});
+// キーボードを閉じたら：一覧を小さくして、ピンが全部見えるように地図を合わせる
+$('q').addEventListener('blur', () => setTimeout(() => {
+  if (document.activeElement === $('q') || !resPts.length || $('results').classList.contains('hide')) return;
+  miniList(true); if (resSeq.fit) { resSeq.fitted = true; fitRes(); }
+}, 400));
 $('q').addEventListener('input', e => {
   $('clearQ').classList.toggle('hide', !$('q').value);
   if (e.isComposing) return;
@@ -1447,7 +1508,7 @@ $('q').addEventListener('input', e => {
   sugT = setTimeout(() => suggest(q), 280);                  // 打ち終わって 0.28 秒で検索（打つたびには通信しない）
 });
 $('q').addEventListener('compositionend', () => $('q').dispatchEvent(new Event('input')));
-$('clearQ').onclick = () => { $('q').value = ''; $('clearQ').classList.add('hide'); showList(''); $('q').focus(); };
+$('clearQ').onclick = () => { $('q').value = ''; $('clearQ').classList.add('hide'); showList(''); $('q').focus(); };   // showList('') でピンも消える
 $('f').onsubmit = e => {
   e.preventDefault(); clearTimeout(sugT);
   const q = normQ($('q').value);
@@ -1803,7 +1864,7 @@ function odSearch(fqs, cat, c) {
     if (k < 0) out.push(y);
     else if (Object.keys(y.od.ex).length > Object.keys(out[k].od.ex).length) out[k] = y;
   }
-  return out.sort((a, b) => hav(c, a.p) - hav(c, b.p)).slice(0, 15);
+  return out.sort((a, b) => hav(c, a.p) - hav(c, b.p)).slice(0, 20);
 }
 function odToX(x, byCat) {
   return {p: x.p, name: x.name, kind: x.kind, src: 'poi', od: x, cat: !!byCat, addr: x.ex.addr || '',
@@ -1849,9 +1910,10 @@ function regSearch(q, c) {
     return out.sort((a, b) => hav(c, a.p) - hav(c, b.p)).slice(0, 6);
   } catch (e) { return []; }
 }
-async function suggest(q0) {
+async function suggest(q0, opt = {}) {
   const q = expand(normQ(q0));
-  const seq = ++sugSeq, c = center();
+  const seq = ++sugSeq, c = opt.at || center();
+  resSeq = {seq, fit: !opt.at, fitted: false};   // 「このエリアで再検索」のときは地図を動かさない
   if (sugAc) sugAc.abort();                 // 前の検索の通信は打ち切る（古い結果で上書きしない）
   const ac = sugAc = new AbortController();
   const local = localMatch(q0);
@@ -1895,7 +1957,7 @@ async function suggest(q0) {
     const destF = atDest.filter(x => !local.some(l => hav(l.p, x.p) < 60));
     const alongF = along.filter(x => !local.some(l => hav(l.p, x.p) < 60) && !destF.some(a => hav(a.p, x.p) < 80));
     const rest = api.filter(x => !alongF.some(a => hav(a.p, x.p) < 80) && !destF.some(a => hav(a.p, x.p) < 80));
-    items = [...local, ...destF, ...alongF, ...rest];
+    items = [...local, ...destF, ...alongF, ...rest].slice(0, 20);   // 一覧・地図のピンは20件まで
     const tail = pending > 0 ? '<div class="hint">' + (split && !areaName ? `「${esc(split.area)}」の周りを探しています…` : nearOn ? '近くのお店も探しています…' : '検索中…') + '</div>'
       : items.length ? (near.some(x => x.wide) ? '<div class="hint">近くに無かったため、範囲を広げて探しました</div>' : '') : '<div class="hint">見つかりませんでした</div>';
     let html = '';
@@ -1907,7 +1969,8 @@ async function suggest(q0) {
     });
     // 近くのお店検索が通信で失敗したとき：「無い」のではなく「調べられなかった」と分かるように。もう一度ボタン付き
     const errBox = pending === 0 && netErr ? '<div class="hint neterr">⚠️ 近くのお店を検索できませんでした（通信）<button class="btn sec" id="sugRetry">もう一度</button></div>' : '';
-    showList(html + (netErr && pending === 0 && !items.length ? '' : tail) + errBox);
+    showList(resBar() + html + (netErr && pending === 0 && !items.length ? '' : tail) + errBox, true);
+    setResPins(items, pending === 0);
   };
   const job = pr => { pending++; pr.catch(() => {}).finally(() => { pending--; render(); }); };
   let along = [], atDest = [], netErr = false;
@@ -1931,7 +1994,7 @@ async function suggest(q0) {
   }
   // IC・SA・PA などが保存データで見つかったときは、近くのお店検索はしない（無駄な通信をしない）。地図上で見つかっていれば、範囲を広げない
   const hwyQ = hwy.length && /(ic|インター|jct|ジャンクション|sa|pa|サービスエリア|パーキングエリア|料金所)$/i.test(foldQ(q0));
-  if (nearOn && (!split || ns) && !hwyQ) ovJob(nearSearch({q, alt: normQ(q0), c, r: cat ? cat.r : 15000, cat, signal: ac.signal, wide: !tiles.length && !hwy.length}).then(r => { near = r; }));
+  if (nearOn && (!split || ns) && !hwyQ) ovJob(nearSearch({q, alt: normQ(q0), c, r: opt.r || (cat ? cat.r : 15000), cat, signal: ac.signal, wide: !tiles.length && !hwy.length}).then(r => { near = r; }));
   // ③ ルートを出しているとき：この先のルート沿い（約40km）で探して、先頭に「ルート沿い」としてまとめる
   // 目的地を決めているとき、駐車場は「目的地の近く」を一番上に（約800m。無ければ広げる）
   const parkQ = cat && cat.label === '駐車場';
@@ -2058,17 +2121,39 @@ $('results').onclick = e => {
     if (pickFrom) { pickMode(false); setOrigin(x); planRoute(dest); return; }
     showPlace(x); return;
   }
+  if (e.target.closest('#resMini')) { const on = !$('results').classList.contains('mini'); miniList(on); if (on) { $('q').blur(); setTimeout(fitRes, 50); } return; }
   if (e.target.closest('#sugRetry')) { const q = normQ($('q').value); if (q) { logLine('近くのお店検索：もう一度'); suggest(q); } return; }
   const b = e.target.closest('[data-i]'); if (!b) return;
   const x0 = items[+b.dataset.i];
   if (!x0) return;
+  pickResult(x0, false);
+};
+// 一覧またはピンで選んだ：ピンは残したまま（ほかのピンも押せる）、一覧はたたむ
+function pickResult(x0, fromPin) {
   const x = {...x0}; if (x.src === 'hot' || x.src === 'rec') { const r = recent.find(r => samePl(r, x)); if (r) x.sub = r.sub; }
-  showList(''); $('q').blur(); sugSeq++;
-  if (pickFrom) { pickMode(false); setOrigin(x); planRoute(dest); return; }   // 出発地を選んでいるとき
+  if (resPts.length) hideList(); else showList('');
+  $('q').blur(); sugSeq++;
+  if (pickFrom) { showList(''); pickMode(false); setOrigin(x); planRoute(dest); return; }   // 出発地を選んでいるとき
+  if (!fromPin) { const i = items.indexOf(x0); document.querySelectorAll('.rpin.sel').forEach(p => p.classList.remove('sel')); const pi = resPts.indexOf(x0.p); if (resEls[pi]) resEls[pi].classList.add('sel'); }
   addRecent(x);                                // 選んだ場所を履歴に（回数・日時）
   showPlace(x);
+}
+map.on('click', () => { if (resPts.length) { hideList(); $('q').blur(); } else showList(''); });
+// 地図を指で動かしたら「このエリアで再検索」
+map.on('movestart', e => { if (e.originalEvent && !resProg) resMoved = true; });
+map.on('moveend', () => {
+  if (!resMoved) return; resMoved = false;
+  if (!resPts.length || navigating || !normQ($('q').value)) return;
+  placeReSearch(); $('reSearch').classList.remove('hide');
+});
+$('reSearch').onclick = () => {
+  const q = normQ($('q').value); if (!q) return;
+  $('reSearch').classList.add('hide');
+  const b = map.getBounds(), c = map.getCenter().toArray();
+  const r = Math.max(300, Math.min(15000, hav(c, [b.getEast(), b.getNorth()]) * .85));
+  logLine(`このエリアで再検索：「${q}」半径${(r / 1000).toFixed(1)}km`);
+  suggest(q, {at: c, r});
 };
-map.on('click', () => showList(''));
 // 地図を長押し（0.6秒）→ その地点を目的地に。出発地を選んでいるときは出発地に
 { let lpT = null, lp0 = null;
   const box = $('map');
@@ -2833,6 +2918,7 @@ function addVia(x, atAlong) {
   return v;
 }
 async function planRoute(target) {
+  clearResPins(); $('results').classList.add('hide'); document.body.classList.remove('reson');
   dest = target;
   if (!navigating) addRecent(target);
   const useOrigin = origin && !navigating;    // 案内中の探し直しは、いまいる所から
@@ -3850,6 +3936,7 @@ let netDown = false;
 window.addEventListener('online', () => { if (navigating && netDown) lastReroute = 0; });   // 電波が戻ったらすぐ試す
 let simTimer = null, simDist = 0, offCount = 0, lastReroute = 0, simMul = 1;
 function startNav(sim) {
+  clearResPins();
   if (!route) return;
   if (!me && !sim && !origin) { toast('現在地が取れていません。「試す」で動作確認できます'); return; }
   waitJoin = !sim && !!origin && (!me || hav(me, route.coords[0]) > 300);   // 指定した出発地から離れている
