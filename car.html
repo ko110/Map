@@ -579,6 +579,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="seg wide" id="sSound"><button data-v="voice">音声</button><button data-v="chime">チャイム</button><button data-v="off">オフ</button></div>
   <div class="srow"><span>音量 <b id="sVolVal"></b></span><div class="seg" id="sVolP"><button data-v="小">小</button><button data-v="中">中</button><button data-v="大">大</button></div></div>
   <input id="sVolRange" type="range" min="10" max="250" step="5" style="width:100%;accent-color:var(--blue)">
+  <div class="srow"><span>音声の底上げ<small>小さい部分を持ち上げて聞き取りやすく（強めほど大きく聞こえ、少し不自然に）</small></span><div class="seg" id="sBoost"><button data-v="0">オフ</button><button data-v="1">弱め</button><button data-v="2">強め</button></div></div>
   <div class="srow"><span>マナーモードでも鳴らす<small>ONにすると、YouTube などの音楽は止まります</small></span><label class="tg"><input type="checkbox" id="sSilent"><i></i></label></div>
   <div class="srow"><span>休憩のお知らせ<small>案内を始めてから1時間ごと</small></span><div class="seg" id="sRest"><button data-v="1">1時間</button><button data-v="0">オフ</button></div></div>
   <div class="srow"><span>交差点の自動拡大<small>一般道で曲がる交差点に近づいたとき</small></span><div class="seg" id="sTZ"><button data-v="0">オフ</button><button data-v="0.5">弱め</button><button data-v="0.8">標準</button></div></div>
@@ -695,8 +696,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 {
 // このスマホで初めて開いたか（何か保存してあれば「使ったことがある」）。ほかの処理が保存する前に調べる
 const HAD_DATA = (() => { try { return Object.keys(localStorage).some(k => k.startsWith('car.')); } catch (e) { return true; } })();
-const APP_VER = 80;
-const APP_NEWS = ['音量の最大を 250% に戻しました', '「信号」の表示をやめて、「止まれ」だけ表示するようにしました（設定 → 案内 →「止まれ」）'];
+const APP_VER = 81;
+const APP_NEWS = ['音声の「底上げ」を追加（設定 → 案内）。音声ファイルの小さい部分を持ち上げて聞き取りやすくします。オフ・弱め・強めで聞き比べられます'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -3494,7 +3495,45 @@ const CLIPS = {
 const SOUND_DIR = 'sounds/';
 let sound = store.get('sound', 'voice'), spoken = {}, wakeLock = null, actx = null;
 if (!SND[sound]) sound = 'voice';
-const buffers = {};          // 名前 → AudioBuffer（無いファイルは null）
+const buffers = {};          // 名前 → AudioBuffer（無いファイルは null）。いま使う方（底上げ済み or 元のまま）
+const rawBuf = {}, boostBuf = {1: {}, 2: {}};   // 元の音と、底上げした音（弱め・強め）
+let boostLv = +store.get('boost', 1);
+// 底上げ：最大を揃える → 声の聞き取りやすい高さ（約3kHz）を少し強める → 強弱を縮める → もう一度最大を揃える
+function peakOf(buf) { let p = 0; for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > p) p = v; } } return p; }
+async function boostClip(buf, lv) {
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!OAC || !buf) return buf;
+  const P = lv === 2 ? {eq: 5, th: .05, ratio: 20} : {eq: 3, th: .15, ratio: 4};   // th：最大を1としたときの、縮め始める大きさ
+  const sr = buf.sampleRate, nc = buf.numberOfChannels;
+  // ① 最大を揃えてから、声の聞き取りやすい高さ（約3kHz）を少し強める
+  const oc = new OAC(nc, buf.length, sr);
+  const src = oc.createBufferSource(); src.buffer = buf;
+  const pre = oc.createGain(); const pk = peakOf(buf); pre.gain.value = pk > 0 ? 1 / pk : 1;
+  const eq = oc.createBiquadFilter(); eq.type = 'peaking'; eq.frequency.value = 3000; eq.Q.value = 1; eq.gain.value = P.eq;
+  src.connect(pre).connect(eq).connect(oc.destination); src.start(0);
+  const out = await new Promise((ok, ng) => { const r = oc.startRendering(); if (r && r.then) r.then(ok, ng); else oc.oncomplete = e => ok(e.renderedBuffer); });
+  const n = out.length, ch = [...Array(nc)].map((_, c) => out.getChannelData(c));
+  // ② 強弱を縮める：64サンプルごとの最大 → 前後5msの最大（先読み）→ ゆっくり戻す → 大きい所だけ下げる
+  const B = 64, nb = Math.ceil(n / B), bm = new Float32Array(nb);
+  for (let i = 0; i < n; i++) { let v = 0; for (let c = 0; c < nc; c++) { const a = Math.abs(ch[c][i]); if (a > v) v = a; } const k = (i / B) | 0; if (v > bm[k]) bm[k] = v; }
+  const w = Math.max(1, Math.round(sr * .005 / B)), env = new Float32Array(nb), rel = Math.exp(-B / (sr * .08));
+  let e = 0;
+  for (let k = 0; k < nb; k++) { let m = 0; for (let j = Math.max(0, k - w); j <= Math.min(nb - 1, k + w); j++) if (bm[j] > m) m = bm[j]; e = m > e ? m : e * rel + m * (1 - rel); env[k] = e; }
+  const gk = new Float32Array(nb);
+  for (let k = 0; k < nb; k++) gk[k] = env[k] > P.th ? P.th * Math.pow(env[k] / P.th, 1 / P.ratio) / env[k] : 1;
+  for (let i = 0; i < n; i++) { const f = i / B - .5, k0 = Math.max(0, Math.floor(f)), k1 = Math.min(nb - 1, k0 + 1), t = Math.min(1, Math.max(0, f - k0)), g = gk[k0] + (gk[k1] - gk[k0]) * t; for (let c = 0; c < nc; c++) ch[c][i] *= g; }
+  // ③ もう一度、最大を揃える（音割れしない大きさ）
+  const p2 = peakOf(out), g2 = p2 > 0 ? .97 / p2 : 1;
+  for (let c = 0; c < nc; c++) { const d = ch[c]; for (let i = 0; i < n; i++) d[i] *= g2; }
+  return out;
+}
+function useBoost() { Object.keys(rawBuf).forEach(k => { buffers[k] = rawBuf[k] && boostLv && boostBuf[boostLv][k] || rawBuf[k]; }); }
+async function makeBoost(lv) {
+  if (!lv) return;
+  await Promise.all(Object.keys(rawBuf).filter(k => rawBuf[k] && !boostBuf[lv][k]).map(async k => {
+    try { boostBuf[lv][k] = await boostClip(rawBuf[k], lv); } catch (e) { boostBuf[lv][k] = null; }
+  }));
+}
 const hasFiles = () => Object.values(buffers).some(Boolean);
 let loading = null, playEnd = 0, silentPlay = !!store.get('silentPlay', false);
 // 音量：すべての音をここに通す（1 = そのまま。1より大きいと増幅。割れないように最後にリミッター）
@@ -3539,12 +3578,13 @@ async function loadClips() {
         const res = await fetch(SOUND_DIR + k + ext);
         if (!res.ok) continue;
         const ab = await res.arrayBuffer();
-        buffers[k] = await new Promise((ok, ng) => actx.decodeAudioData(ab, ok, ng));   // 古い Safari でも動く書き方
+        rawBuf[k] = buffers[k] = await new Promise((ok, ng) => actx.decodeAudioData(ab, ok, ng));   // 古い Safari でも動く書き方
         if (buffers[k]) return;
       } catch (e) {}
     }
-    buffers[k] = null;
+    rawBuf[k] = buffers[k] = null;
   }));
+  await makeBoost(boostLv); useBoost();
   const n = Object.values(buffers).filter(Boolean).length;
   if (navigating && n) toast(`音声ファイル ${n}個を読み込みました`, 2500);
 }
@@ -4130,6 +4170,7 @@ function renderMore() {
   // 音声（音声ボタンの中と同じもの）
   document.querySelectorAll('#sSound button').forEach(b => b.classList.toggle('on', b.dataset.v === sound));
   document.querySelectorAll('#sVolP button').forEach(b => b.classList.toggle('on', Math.abs(VOL_PRESET[b.dataset.v] - vol) < .01));
+  document.querySelectorAll('#sBoost button').forEach(b => b.classList.toggle('on', +b.dataset.v === boostLv));
   $('sVolRange').value = Math.round(vol * 100); $('sVolVal').textContent = Math.round(vol * 100) + '%';
   $('sSilent').checked = silentPlay;
   $('sVer').textContent = APP_VER;
@@ -4148,6 +4189,11 @@ document.querySelectorAll('#sSound button').forEach(b => b.onclick = () => { sou
 document.querySelectorAll('#sVolP button').forEach(b => b.onclick = () => { setVol(VOL_PRESET[b.dataset.v]); renderMore(); volTest(); });
 $('sVolRange').oninput = () => { setVol($('sVolRange').value / 100); renderMore(); };
 $('sVolRange').onchange = () => volTest();
+document.querySelectorAll('#sBoost button').forEach(b => b.onclick = async () => {
+  boostLv = +b.dataset.v; store.set('boost', boostLv); renderMore(); prepAudio();
+  if (loading) { await loading; await makeBoost(boostLv); useBoost(); }
+  volTest();
+});
 $('sSilent').onchange = () => { $('silentChk').checked = $('sSilent').checked; $('silentChk').onchange(); };
 // 割り込みテスト：架空の案内を順番に出して、分岐の画面と音声を確かめる
 const DM = (o) => ({num: [], name: [], branch: [], toward: [], road: '', hw: false, junc: false, lanes: null, ...o});
