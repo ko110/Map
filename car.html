@@ -707,8 +707,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 {
 // このスマホで初めて開いたか（何か保存してあれば「使ったことがある」）。ほかの処理が保存する前に調べる
 const HAD_DATA = (() => { try { return Object.keys(localStorage).some(k => k.startsWith('car.')); } catch (e) { return true; } })();
-const APP_VER = 86;
-const APP_NEWS = ['「駐車場」などジャンルで探したとき、遠い場所は出さないように（近くに多ければ近くだけ。最大30km）', '検索が通信で失敗したとき、理由を小さく表示するように。「もう一度」は同じ場所で探し直します'];
+const APP_VER = 88;
+const APP_NEWS = ['「ENEOS」で探したとき、地図に「エネオス」とカタカナで登録されているお店も出るように（ほかの略称・別名も同じ）', '検索の通信が失敗しにくいように（調子の悪いサーバーも最後の予備として使います）', '「このエリアで再検索」で、そのエリアの外の履歴が出ないように'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1702,6 +1702,13 @@ function catOf(q) {
   return CATS.find(c => c.ws.some(w => foldQ(w) === f)) || null;
 }
 const expand = q => ALIAS.reduce((t, [re, to]) => t.replace(re, to), q);
+// 逆向きの読み替え：ENEOS と打ったら「エネオス」という名前の店も探す（地図データに片方の表記しか無いことがあるため）
+function revAlias(q) {
+  const f = foldQ(q); if (!f) return '';
+  const ws = ALIAS.filter(a => foldQ(a[1]) === f).flatMap(a => String(a[0].source).match(/[\u30a0-\u30ffA-Za-z一-龥ー・-]{2,}/g) || []).filter(w => foldQ(w) !== f);
+  const ja = ws.filter(w => /[^\x00-\x7f]/.test(w));   // カタカナ・漢字の表記を優先（英字は正規表現の断片が混ざるため）
+  return (ja.length ? ja : []).sort((a, b) => b.length - a.length)[0] || '';
+}
 let sugAc = null;
 const sugCache = new Map();   // 同じ文字の検索は 3 分間は通信しない
 async function cachedJson(url, signal) {
@@ -1919,14 +1926,14 @@ async function suggest(q0, opt = {}) {
   resSeq = {seq, fit: !opt.at, fitted: false};   // 「このエリアで再検索」のときは地図を動かさない
   if (sugAc) sugAc.abort();                 // 前の検索の通信は打ち切る（古い結果で上書きしない）
   const ac = sugAc = new AbortController();
-  const local = localMatch(q0);
-  const vs = qVariants(q);
+  const local = localMatch(q0).filter(x => !(opt.at && x.p && hav(c, x.p) > (opt.r || 15000) * 1.3));   // 再検索：履歴なども、そのエリアの外は出さない
+  const vs = qVariants(q), rv = revAlias(q);
   const cat = catOf(q) || catOf(normQ(q0));
   // ② 「チェーン名 地名」：空白で区切られていたら、後ろを場所として探し、その周りで前の名前を探す（例：ENEOS 正岡）
   const sp = normQ(q0).split(' '), ns = splitNoSpace(q0);
   const split = sp.length >= 2 && sp[0].length >= 2 && sp.slice(1).join('').length >= 2 ? {name: expand(sp[0]), alt: sp[0], area: sp.slice(1).join(' ')}
     : ns ? {name: expand(ns.head), alt: ns.head, area: ns.rest} : null;
-  const fqs = [...new Set([foldQ(q), foldQ(normQ(q0)), split && foldQ(split.name), split && foldQ(split.alt)])].filter(Boolean), fq0s = fqs.map(f => f.replace(/駅$/, ''));
+  const fqs = [...new Set([foldQ(q), foldQ(normQ(q0)), rv && foldQ(rv), split && foldQ(split.name), split && foldQ(split.alt)])].filter(Boolean), fq0s = fqs.map(f => f.replace(/駅$/, ''));
   let gsi = [], poi = [], near = [], areaNear = [], pending = 0, areaName = '';
   const tiles = tileSearch(fqs, cat, c), hwy = regSearch(normQ(q0), c), odr = odSearch(fqs, cat, c);   // 通信なしで、すぐ出せるもの（オープンデータを含む）
   // ① 近くのお店（名前・ブランド・ジャンル）を OpenStreetMap から直接探す：Photon は有名な所が優先されて、近くのチェーン店が出にくいため
@@ -2008,7 +2015,7 @@ async function suggest(q0, opt = {}) {
   const hwyQ = hwy.length && /(ic|インター|jct|ジャンクション|sa|pa|サービスエリア|パーキングエリア|料金所)$/i.test(foldQ(q0));
   // 「このエリアで再検索」でジャンル（駐車場など）のときは、名前での検索はせず種類だけで（広い範囲だと重くて失敗しやすいため）。範囲も広げない
   const reCat = !!(opt.at && cat);
-  if (nearOn && (!split || ns) && !hwyQ) ovJob(nearSearch({q: reCat ? '' : q, alt: reCat ? '' : normQ(q0), c, r: opt.r || (cat ? cat.r : 15000), cat, signal: ac.signal, wide: !opt.at && !tiles.length && !hwy.length}).then(r => { near = r; }));
+  if (nearOn && (!split || ns) && !hwyQ) ovJob(nearSearch({q: reCat ? '' : q, alt: reCat ? '' : (rv && foldQ(normQ(q0)) === foldQ(q) ? rv : normQ(q0)), c, r: opt.r || (cat ? cat.r : 15000), cat, signal: ac.signal, wide: !opt.at && !tiles.length && !hwy.length}).then(r => { near = r; }));
   // ③ ルートを出しているとき：この先のルート沿い（約40km）で探して、先頭に「ルート沿い」としてまとめる
   // 目的地を決めているとき、駐車場は「目的地の近く」を一番上に（約800m。無ければ広げる）
   const parkQ = cat && cat.label === '駐車場';
@@ -3098,9 +3105,9 @@ const OV_HEDGE = 1500, OV_COOL = 600000;
 let ovStat = store.get('ovStat', {});   // サーバー → {ms: 平均の応答時間, cool: この時刻まであと回し}
 function ovOrder() {
   const now = Date.now();
-  let list = OV.filter(u => !(ovStat[u] && ovStat[u].cool > now));
-  if (!list.length) list = OV.slice();
-  return list.map((u, i) => [u, (ovStat[u] && ovStat[u].ms) || 2500 + i * 300]).sort((a, b) => a[1] - b[1]).map(v => v[0]);
+  // あと回し中のサーバーも、最後には使う（元気なサーバーが全部失敗したときの予備）
+  const cool = u => !!(ovStat[u] && ovStat[u].cool > now), sp = list => list.map((u, i) => [u, (ovStat[u] && ovStat[u].ms) || 2500 + i * 300]).sort((a, b) => a[1] - b[1]).map(v => v[0]);
+  return [...sp(OV.filter(u => !cool(u))), ...sp(OV.filter(cool))];
 }
 function ovMark(url, ok, ms, why) {
   const st = ovStat[url] || {};
