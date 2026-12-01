@@ -1,0 +1,20 @@
+{
+ "v": 1,
+ "sets": [
+  {
+   "id": "toyokawa",
+   "file": "toyokawa.json",
+   "ver": "2026-12-01",
+   "name": "豊川市",
+   "src": "豊川市オープンデータ（公共施設一覧 2022/8・観光施設一覧・公衆トイレ一覧 2023/7、CC BY 4.0）"
+  },
+  {
+   "id": "aichi-toilet",
+   "file": "aichi-toilet.json",
+   "ver": "2026-12-01",
+   "name": "愛知県",
+   "src": "愛知県オープンデータ（公衆トイレ一覧、CC BY 4.0）",
+   "geo": 1
+  }
+ ]
+}
