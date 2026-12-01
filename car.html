@@ -661,8 +661,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 {
 // このスマホで初めて開いたか（何か保存してあれば「使ったことがある」）。ほかの処理が保存する前に調べる
 const HAD_DATA = (() => { try { return Object.keys(localStorage).some(k => k.startsWith('car.')); } catch (e) { return true; } })();
-const APP_VER = 76;
-const APP_NEWS = ['オープンデータを追加：豊川市の公共施設・観光施設・公衆トイレ、愛知県の公衆トイレを検索に（市・県の公式データを優先して表示）', '施設の画面に、利用時間・料金・バリアフリートイレ・設置場所・出典を表示', '「観光」「体育館」「公民館」「資料館」などのジャンル検索を追加', '「トイレ」を目立たせる設定が ON のとき、オープンデータのトイレも地図に表示'];
+const APP_VER = 77;
+const APP_NEWS = ['大きいデータ（オープンデータ・東海地方のデータ・SA/PA の問い合わせ結果）の保存場所を IndexedDB に変更（数十〜数百MB 入る場所）。お気に入りや設定は今まで通り', '前の版で保存したデータは、初回起動時に自動で移します'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -670,6 +670,32 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('car.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('car.' + k, JSON.stringify(v)); } catch (e) {} },
 };
+// ===== 大きいデータの保存場所（IndexedDB：数十〜数百MB入る）=====
+//   オープンデータ・東海地方のデータ・SA/PA の問い合わせ結果など、量の多いものだけここに。お気に入りや設定は今まで通り localStorage
+//   使えない環境では localStorage で代わりにする
+const kv = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    try {
+      const r = indexedDB.open('ko110-navi', 1);
+      r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('kv')) r.result.createObjectStore('kv'); };
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error('blocked'));
+    } catch (e) { rej(e); }
+  }));
+  const run = async (mode, fn) => {
+    const db = await open();
+    return new Promise((res, rej) => { const t = db.transaction('kv', mode), rq = fn(t.objectStore('kv')); t.oncomplete = () => res(rq ? rq.result : undefined); t.onerror = t.onabort = () => rej(t.error); });
+  };
+  const lsKey = k => 'car.kv.' + k;
+  return {
+    async get(k) { try { return await run('readonly', st => st.get(k)); } catch (e) { try { return JSON.parse(localStorage.getItem(lsKey(k)) || 'null') ?? undefined; } catch (e2) { return undefined; } } },
+    async set(k, v) { try { await run('readwrite', st => st.put(v, k)); } catch (e) { try { localStorage.setItem(lsKey(k), JSON.stringify(v)); } catch (e2) {} } },
+    async del(k) { try { await run('readwrite', st => st.delete(k)); } catch (e) {} try { localStorage.removeItem(lsKey(k)); } catch (e) {} },
+    async clear() { try { await run('readwrite', st => st.clear()); } catch (e) {} },
+    // 前の版で localStorage に入れていたものを移す（1回だけ）
+    async migrate(lsName, k) { try { const v = localStorage.getItem(lsName); if (v == null) return undefined; const o = JSON.parse(v); await this.set(k, o); localStorage.removeItem(lsName); return o; } catch (e) { return undefined; } },
+  };
+})();
 let toastT;
 function toast(t, ms = 3000) {
   const el = $('toast');
@@ -1671,13 +1697,12 @@ async function odLoad() {
   if (!idx || !idx.sets) { odInfo('データなし'); return; }
   const all = [], sets = [];
   for (const st of idx.sets) {
-    let d = null;
-    try { d = JSON.parse(localStorage.getItem('car.od.' + st.id) || 'null'); } catch (e) {}
+    let d = await kv.migrate('car.od.' + st.id, 'od.' + st.id) || await kv.get('od.' + st.id) || null;
     if (!d || d.ver !== st.ver) {
       try {
         const j = await (await fetch('data/' + st.file + '?v=' + encodeURIComponent(st.ver))).json();
         d = {ver: st.ver, items: j.items || []};
-        try { localStorage.setItem('car.od.' + st.id, JSON.stringify(d)); } catch (e) {}
+        await kv.set('od.' + st.id, d);
         logLine(`オープンデータ：${st.name}（${d.items.length}件）を読み込み`);
       } catch (e) { if (!d) continue; }
     }
@@ -2979,13 +3004,14 @@ function overpass(q, get = false, tmo = 20000) {
 }
 // Overpass の結果を、約5km四方のマスごとに端末へ保存（14日間）。同じ道をもう一度調べるときは通信しない
 const OVC_DAYS = 14, OVC_MAX = 800, CELL = 0.05;
-let ovc = store.get('ovc', {});
+let ovc = {}, ovcSaveT = null;
+(async () => { const m = await kv.migrate('car.ovc', 'ovc'); const v = m || await kv.get('ovc'); if (v && typeof v === 'object') ovc = Object.assign(v, ovc); })();
 function ovcGet(k) { const v = ovc[k]; return v && Date.now() - v.t < OVC_DAYS * 864e5 ? v.e : null; }
 function ovcPut(k, e) {
   ovc[k] = {t: Date.now(), e};
   const ks = Object.keys(ovc);
   if (ks.length > OVC_MAX) ks.sort((x, y) => ovc[x].t - ovc[y].t).slice(0, ks.length - OVC_MAX).forEach(x => delete ovc[x]);
-  try { store.set('ovc', ovc); } catch (e2) { ovc = {}; }
+  clearTimeout(ovcSaveT); ovcSaveT = setTimeout(() => kv.set('ovc', ovc), 1500);   // まとめて保存
 }
 const cellOf = c => Math.floor(c[1] / CELL) + '_' + Math.floor(c[0] / CELL);
 function cellBox(k, pad = 0.004) { const [y, x] = k.split('_').map(Number); return `(${(y * CELL - pad).toFixed(4)},${(x * CELL - pad).toFixed(4)},${((y + 1) * CELL + pad).toFixed(4)},${((x + 1) * CELL + pad).toFixed(4)})`; }
@@ -2993,7 +3019,6 @@ function cellBox(k, pad = 0.004) { const [y, x] = k.split('_').map(Number); retu
 //   範囲：南 33.4〜北 36.7、西 135.4〜東 139.3（愛知・岐阜・三重・静岡と、長野・滋賀・京都・奈良・大阪・福井・石川・山梨の一部）
 const REG = {s: 33.4, w: 135.4, n: 36.7, e: 139.3}, REG_DAYS = 30;
 let reg = null, regIdx = null, regBusy = false;
-try { reg = JSON.parse(localStorage.getItem('car.region') || 'null'); } catch (e) { reg = null; }
 const inReg = c => c[1] > REG.s + .01 && c[1] < REG.n - .01 && c[0] > REG.w + .01 && c[0] < REG.e - .01;
 function regCellOk(k) { const [y, x] = k.split('_').map(Number); return !!regIdx && inReg([x * CELL, y * CELL]) && inReg([(x + 1) * CELL, (y + 1) * CELL]); }
 function buildRegIdx() {
@@ -3008,7 +3033,8 @@ function buildRegIdx() {
   }
   regIdx = m;
 }
-buildRegIdx();
+// 保存場所から読み込む（前の版の localStorage からは移す）
+const regReady = (async () => { try { const m = await kv.migrate('car.region', 'region'); reg = m || await kv.get('region') || null; } catch (e) { reg = null; } buildRegIdx(); try { regInfo(); } catch (e) {} })();
 function regInfo() {
   const el = $('regInfo'); if (!el) return;
   if (regBusy) { el.textContent = '取得中…（1分ほどかかることがあります）'; return; }
@@ -3042,7 +3068,7 @@ async function fetchRegion(manual) {
       e.push({id: el.type[0] + el.id, lat: +lat.toFixed(6), lon: +lon.toFixed(6), tags: tg});
     }
     reg = {t: Date.now(), e};
-    try { localStorage.setItem('car.region', JSON.stringify(reg)); } catch (e2) { logLine('東海地方のデータ：端末に保存できませんでした（容量）'); }
+    await kv.set('region', reg);
     buildRegIdx();
     logLine(`東海地方のデータ：${e.length}件を保存（${Math.round((Date.now() - t0) / 1000)}秒）`);
     clearInterval(iv);
@@ -3056,7 +3082,8 @@ async function fetchRegion(manual) {
   } finally { clearInterval(iv); regBusy = false; regInfo(); }
 }
 // 起動から少し待って、案内中でなければ裏で取得（無い・30日以上前のとき。失敗したら6時間あける）
-setTimeout(() => {
+setTimeout(async () => {
+  await regReady;
   if (navigating || (reg && Date.now() - reg.t < REG_DAYS * 864e5)) return;
   if (Date.now() - (store.get('regTry', 0)) < 6 * 3600e3) return;
   fetchRegion(false);
@@ -4144,9 +4171,9 @@ document.querySelector('.dels').onclick = e => {
   if (!confirm(label + 'を消しますか？（元に戻せません）')) return;
   if (k === 'all') {
     Object.keys(localStorage).filter(x => x.startsWith('car.')).forEach(x => localStorage.removeItem(x));
-    toast('すべて初期化しました。読み込み直します', 2000); setTimeout(() => location.reload(), 1500); return;
+    kv.clear().finally(() => { toast('すべて初期化しました。読み込み直します', 2000); setTimeout(() => location.reload(), 1500); }); return;
   }
-  if (k === 'tiles') { try { caches.delete(TILE_CACHE); tileCache = null; tilePreFor = null; } catch (e) {} ovc = {}; store.set('ovc', ovc); }
+  if (k === 'tiles') { try { caches.delete(TILE_CACHE); tileCache = null; tilePreFor = null; } catch (e) {} ovc = {}; kv.del('ovc'); }
   if (k === 'trail') { trail = []; trailSeg = null; trailSave(); }
   if (k === 'recent') { recent = []; store.set('recent', recent); }
   if (k === 'favs') { favs = []; store.set('favs', favs); }
