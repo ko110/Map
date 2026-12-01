@@ -137,6 +137,11 @@ body.nav #poiCard{bottom:calc(var(--navbar,96px) + 12px)}
 #pickHint button{height:32px;padding:0 12px;border-radius:16px;background:rgba(0,0,0,.25);color:#fff;font-weight:800}
 .pin.from svg path{fill:#10b981}
 .sheet .sub{color:var(--sub);font-size:14px;margin-top:2px}
+.plInfo{margin-top:4px;font-size:14px;font-weight:700;color:var(--ink)}
+.plInfo .op{color:#16a34a}.plInfo .cl{color:#dc2626}.plInfo .oh{color:var(--sub);font-weight:500}
+#plAddr:empty{display:none}
+.plIc.k-cvs{background:#2563eb}.plIc.k-fuel{background:#dc2626}.plIc.k-park{background:#1d4ed8}.plIc.k-food{background:#ea580c}.plIc.k-med{background:#be123c}.plIc.k-green{background:#15803d}.plIc.k-hwy{background:#047857}
+.plIc{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;margin-right:8px;font-size:17px;vertical-align:-4px;background:var(--chip,#e2e8f0)}
 .big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:10px}
 .big b{font-size:30px;color:var(--go)}
 .big span{color:var(--sub)}
@@ -441,6 +446,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <!-- 検索候補をタップしたとき -->
 <div id="placeSheet" class="sheet hide">
   <h2 id="plName"></h2>
+  <div class="plInfo hide" id="plInfo"></div>
+  <div class="sub" id="plAddr"></div>
   <div class="sub" id="plSub"></div>
   <div class="acts">
     <button class="btn pri" id="plRoute">ルート検索</button>
@@ -536,6 +543,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="sh">その他</div>
   <div class="srow"><span>GPS の精度を表示<small>現在地ボタンの角に「±○m」</small></span><label class="tg"><input type="checkbox" id="sAcc"><i></i></label></div>
   <div class="srow"><span>画面を暗くしない<small>案内していないときも（バッテリーは減りやすくなります）</small></span><label class="tg"><input type="checkbox" id="sAwake"><i></i></label></div>
+  <div class="srow"><span>地図の施設をタップで開く<small>施設のマークを軽く押すと店名・営業時間・住所を表示（案内中は反応しません）</small></span><label class="tg"><input type="checkbox" id="sTapPoi"><i></i></label></div>
   <div class="srow"><span>今いる住所を表示<small>市区町村・町名を小さく表示</small></span><label class="tg"><input type="checkbox" id="sAddr"><i></i></label></div>
   <div class="srow"><span>走った軌跡<small>実際に走った道を紫の点線で地図に残す（試走は記録しない）</small></span><label class="tg"><input type="checkbox" id="sTrail"><i></i></label></div>
   </div>
@@ -636,8 +644,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 70;
-const APP_NEWS = ['通信を安定化：Overpass（店・SA/PA などの検索）は、前回速かったサーバーから聞き、1.5秒返ってこなければ次のサーバーにも聞くように（毎回4つ同時に聞くのをやめて、混雑による失敗を減らす）', 'エラー・時間切れになったサーバーは10分間あと回しに', '近くのお店検索が通信で失敗したときは「検索できませんでした（通信）」と表示し、「もう一度」ボタンを出すように'];
+const APP_VER = 71;
+const APP_NEWS = ['地図の施設（セブン-イレブンなど）を長押し・タップすると、店名（支店名が分かれば「〇〇店」まで）・種類・営業時間・住所を表示（Googleマップのように）', '営業時間は分かりやすく日本語にし、簡単な書き方なら「営業中／営業時間外」も表示', 'タップで開くのは設定（地図タブ）で ON/OFF。案内中は反応しません'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1565,7 +1573,7 @@ async function nearSearch({q, alt, c, r = 15000, cat = null, signal, wide = true
     const byYomi = base.some(b => { const fb = foldQ(b); return fb && yomi.some(v => foldQ(v).includes(fb)) && !foldQ(name).includes(fb); });
     const pkInfo = isPark ? [{'multi-storey': '立体', underground: '地下', rooftop: '屋上', surface: '平面'}[t.parking] || '', t.capacity && /^\d+$/.test(t.capacity) ? t.capacity + '台' : '',
       t.charge ? '料金 ' + String(t.charge).replace(/\s*JPY/gi, '円').replace(/\/\s*(\d+)\s*min(utes?)?/gi, '/$1分').replace(/\/\s*(1\s*)?h(ours?)?\b/gi, '/1時間').replace(/\/\s*(1\s*)?days?\b/gi, '/1日') : t.fee === 'no' ? '無料' : '', t.access === 'customers' ? 'お客様用' : ''].filter(Boolean).join('・') : '';
-    const x = {pk: pkInfo, kind: t.amenity || t.shop || t.tourism || t.leisure || (t.railway ? 'station' : ''), p: [lon, lat], name, sub: [kind, [t['addr:city'], t['addr:quarter'] || t['addr:suburb'] || t['addr:neighbourhood']].filter(Boolean).join('')].filter(Boolean).join('・') || '近くのお店', src: 'poi', near: true, cat: inCat, yomi: byYomi, station: isSt};
+    const x = {oh: t.opening_hours || '', pk: pkInfo, kind: t.amenity || t.shop || t.tourism || t.leisure || (t.railway ? 'station' : ''), p: [lon, lat], name, sub: [kind, [t['addr:city'], t['addr:quarter'] || t['addr:suburb'] || t['addr:neighbourhood']].filter(Boolean).join('')].filter(Boolean).join('・') || '近くのお店', src: 'poi', near: true, cat: inCat, yomi: byYomi, station: isSt};
     if (pkInfo) x.sub = pkInfo + (x.sub && x.sub !== '駐車場' ? '・' + x.sub.replace(/^駐車場・?/, '') : '');
     if (!out0.some(y => hav(y.p, x.p) < 50 && y.name === x.name)) out0.push(x);
   }
@@ -1924,8 +1932,12 @@ async function dragEnd(cancelled) {
   if (name && vias.includes(v)) { v.name = name; renderVias(); }
 }
 async function longPress(xy) {
+  lpAt = Date.now();
+  // 長押しした所に施設のマークがあれば、その施設を開く（Googleマップのように）
+  const poi = poiAt(xy, 22);
+  if (poi) { try { navigator.vibrate && navigator.vibrate(15); } catch (e) {} openPoi(poi); return; }
   const r = $('map').getBoundingClientRect(), ll = map.unproject([xy[0] - r.left, xy[1] - r.top]);
-  const x = {name: '指定した地点', sub: '', p: [+ll.lng.toFixed(6), +ll.lat.toFixed(6)]};
+  const x = {name: '指定した地点', sub: '', p: [+ll.lng.toFixed(6), +ll.lat.toFixed(6)], isAddr: true};
   try { navigator.vibrate && navigator.vibrate(15); } catch (e) {}
   if (pickFrom) { pickMode(false); setOrigin(x); planRoute(dest); }
   else showPlace(x);
@@ -1937,6 +1949,96 @@ async function longPress(xy) {
   if (origin === x) $('fromName').textContent = name;
   if (dest === x || (dest && dest.p === x.p)) $('rtName').textContent = name;
 }
+// ===== 地図上の施設（マーク）を開く：店名＋支店名・種類・営業時間・住所 =====
+let lpAt = 0, tapPoi = store.get('tapPoi', true);
+// 指の位置の近く（半径 rad px）にある施設のマークを、表示中の地図から探す（通信なし）
+function poiAt(xy, rad) {
+  try {
+    const r = $('map').getBoundingClientRect(), x = xy[0] - r.left, y = xy[1] - r.top;
+    const layers = (map.getStyle().layers || []).filter(l => l['source-layer'] === 'poi' && l.type === 'symbol').map(l => l.id);
+    if (!layers.length) return null;
+    const fs = map.queryRenderedFeatures([[x - rad, y - rad], [x + rad, y + rad]], {layers});
+    let best = null;
+    for (const f of fs) {
+      const pr = f.properties || {}, nm = pr['name:ja'] || pr.name;
+      if (!nm || !f.geometry || f.geometry.type !== 'Point') continue;
+      const pt = map.project(f.geometry.coordinates), d = Math.hypot(pt.x - x, pt.y - y);
+      if (!best || d < best.d) best = {d, name: nm, kind: pr.subclass || pr.class, p: f.geometry.coordinates.map(v => +v.toFixed(6))};
+    }
+    return best;
+  } catch (e) { return null; }
+}
+// 営業時間（OpenStreetMap の opening_hours）を日本語に。簡単な書き方なら「営業中／営業時間外」も判定（分からなければ判定しない）
+const OH_D = {Mo: '月', Tu: '火', We: '水', Th: '木', Fr: '金', Sa: '土', Su: '日', PH: '祝'};
+const OH_I = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+function ohText(oh) {
+  if (!oh) return '';
+  if (/^\s*24\/7\s*$/.test(oh)) return '24時間営業';
+  return oh.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH)\b/g, m => OH_D[m]).replace(/([月火水木金土日祝])-([月火水木金土日祝])/g, '$1〜$2')
+    .replace(/(\d{1,2}:\d{2})-(\d{1,2}:\d{2})/g, '$1〜$2').replace(/\boff\b|\bclosed\b/gi, '休み').replace(/\s*;\s*/g, ' / ').replace(/,/g, '・');
+}
+function ohOpen(oh, now = new Date()) {
+  if (!oh) return null;
+  if (/^\s*24\/7\s*$/.test(oh)) return true;
+  const today = now.getDay(), mins = now.getHours() * 60 + now.getMinutes();
+  const dayIn = (spec, d) => spec.split(',').some(part => {
+    const m = part.trim().match(/^(Mo|Tu|We|Th|Fr|Sa|Su)(?:-(Mo|Tu|We|Th|Fr|Sa|Su))?$/); if (!m) throw 0;
+    const a = OH_I.indexOf(m[1]), b = m[2] ? OH_I.indexOf(m[2]) : a;
+    return a <= b ? d >= a && d <= b : d >= a || d <= b;
+  });
+  try {
+    let res = false, known = false;
+    for (const rule of oh.split(';').map(t => t.trim()).filter(Boolean)) {
+      const m = rule.match(/^((?:(?:Mo|Tu|We|Th|Fr|Sa|Su)(?:-(?:Mo|Tu|We|Th|Fr|Sa|Su))?,?)+)?\s*(.+)$/); if (!m) return null;
+      const days = m[1] ? m[1].replace(/,$/, '') : 'Mo-Su', tp = m[2].trim();
+      if (/PH|SH|week|[A-Z][a-z]{2}\s\d/.test(rule)) return null;   // 祝日・季節などの例外は判定しない
+      const off = /^(off|closed)$/i.test(tp);
+      const spans = off ? [] : tp.split(',').map(t => { const q = t.trim().match(/^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/); if (!q) throw 0; return [+q[1] * 60 + +q[2], +q[3] * 60 + +q[4]]; });
+      // 今日のルール／前日から日をまたぐ営業
+      if (dayIn(days, today)) { known = true; res = off ? false : spans.some(([a, b]) => b > a ? mins >= a && mins < b : mins >= a); if (off) continue; }
+      if (!off && dayIn(days, (today + 6) % 7) && spans.some(([a, b]) => b <= a && mins < b)) { known = true; res = true; }
+    }
+    return known ? res : false;
+  } catch (e) { return null; }
+}
+function renderPlaceHead(x) {
+  const ic = kindIc(x.kind);
+  $('plName').innerHTML = (ic ? `<span class="plIc ${ic[0]}">${ic[1]}</span>` : '') + esc(x.name);
+  const kn = KIND_NAME[x.kind] || '', oh = x.oh ? ohText(x.oh) : '', op = x.oh ? ohOpen(x.oh) : null;
+  const parts = [kn && esc(kn), op === true ? '<span class="op">営業中</span>' : op === false ? '<span class="cl">営業時間外</span>' : '', oh && `<span class="oh">${esc(oh)}</span>`].filter(Boolean);
+  $('plInfo').innerHTML = parts.join('・');
+  $('plInfo').classList.toggle('hide', !parts.length);
+}
+// 施設を開く：まず地図の名前ですぐ出し、近く（約40m）を OpenStreetMap に聞いて支店名・営業時間を足す
+async function openPoi(poi) {
+  const x = {name: poi.name, p: poi.p, kind: poi.kind, sub: '', poiTap: true, src: 'poi'};
+  if (pickFrom) { pickMode(false); setOrigin(x); planRoute(dest); return; }
+  showPlace(x);
+  logLine('施設を開く：' + poi.name);
+  try {
+    const j = await overpass(`[out:json][timeout:10];nwr(around:45,${poi.p[1].toFixed(6)},${poi.p[0].toFixed(6)})[name];out center tags 30;`, true, 10000);
+    const fn = foldQ(poi.name);
+    let best = null;
+    for (const el of j.elements || []) {
+      const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if (lat == null) continue;
+      const nm = t['name:ja'] || t.name || '', ok = [nm, t.name, t.brand, t['brand:ja']].some(v => v && (foldQ(v) === fn || foldQ(v).startsWith(fn) || fn.startsWith(foldQ(v))));
+      if (!ok) continue;
+      const d = hav(poi.p, [lon, lat]); if (!best || d < best.d) best = {d, t};
+    }
+    if (!best || place !== x) return;
+    const t = best.t, br = t['branch:ja'] || t.branch;
+    let name = t['name:ja'] || t.name || x.name;
+    if (br && !name.includes(br)) name += ' ' + br;
+    x.name = name; x.oh = t.opening_hours || ''; x.kind = x.kind || t.amenity || t.shop || t.tourism || t.leisure;
+    renderPlaceHead(x);
+  } catch (e) {}
+}
+// 地図の施設マークを軽く押したとき（設定で ON/OFF・案内中は反応しない・長押しの直後は無視）
+map.on('click', e => {
+  if (!tapPoi || navigating || Date.now() - lpAt < 900 || (typeof drag !== 'undefined' && drag)) return;
+  const r = $('map').getBoundingClientRect(), poi = poiAt([e.point.x + r.left, e.point.y + r.top], 12);
+  if (poi) openPoi(poi);
+});
 async function whereIs(p) {
   try {
     const j = await (await fetch(`https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lat=${p[1]}&lon=${p[0]}`)).json();
@@ -1988,8 +2090,11 @@ function showPlace(x) {
   if (destPin) destPin.remove();
   destPin = new maplibregl.Marker({element: pinEl(), anchor: 'bottom'}).setLngLat(x.p).addTo(map);
   map.easeTo({center: x.p, zoom: Math.max(map.getZoom(), 15), bearing: 0, pitch: 0, duration: 700});
-  $('plName').textContent = x.name;
-  $('plSub').textContent = [x.sub, me ? '現在地から ' + fmtDist(hav(me, x.p)) : ''].filter(Boolean).join('・');
+  renderPlaceHead(x);
+  // 住所（施設のときも今まで通り出す）。住所そのものの候補では出さない
+  $('plAddr').textContent = x.addr || '';
+  if (!x.addr && x.src !== 'gsi' && !x.isAddr) whereIs(x.p).then(a => { if (a && place === x) { x.addr = a; if (a !== x.name) $('plAddr').textContent = a; } });
+  $('plSub').textContent = [x.poiTap ? '' : x.sub, me ? '現在地から ' + fmtDist(hav(me, x.p)) : ''].filter(Boolean).join('・');
   $('plFav').textContent = isFav(x) ? '★' : '☆';
   renderHomeBtns();
   openSheet('placeSheet');
@@ -2740,6 +2845,7 @@ setTimeout(() => {
   fetchRegion(false);
 }, 8000);
 $('regBtn').onclick = () => fetchRegion(true);
+$('sTapPoi').checked = tapPoi; $('sTapPoi').onchange = () => { tapPoi = $('sTapPoi').checked; store.set('tapPoi', tapPoi); };
 // 設定：目立たせる施設の一覧（ON/OFF と、ON のときは大きさ「小・標準・大」）
 function renderHlRows() {
   const icHtml = d => d.txt ? `<i class="hlic" style="background:${d.bg}">${d.ic}</i>` : `<i class="hlic" style="background:${d.bg}">${d.ic}</i>`;
