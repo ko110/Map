@@ -293,6 +293,21 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 #sTabs{position:sticky;top:-14px;z-index:2;margin:0 0 6px;box-shadow:0 6px 10px -6px rgba(0,0,0,.35)}
 #sTabs button{font-size:14px}
 .stab{display:none}.stab.on{display:block}
+.fold{border-bottom:1px solid var(--line)}
+.fold>summary{list-style:none;display:flex;align-items:center;gap:8px;padding:12px 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary>span{flex:1;min-width:0;font-weight:800;font-size:15px}
+.fold>summary>b{flex:none;font-size:13px;color:var(--sub);font-weight:700}
+.fold>summary::after{content:'›';flex:none;width:14px;text-align:center;color:var(--sub);font-size:20px;font-weight:800;transition:transform .2s}
+.fold[open]>summary::after{transform:rotate(90deg)}
+.fold .fbody{padding:0 0 10px 12px}
+.fold .fold{border-bottom:0;border-top:1px solid var(--line)}
+.fold .fold>summary{padding:10px 0}
+.fold .fold>summary>span{font-size:14px}
+.frow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.frow>span{flex:1;min-width:0;font-weight:700;font-size:14px}
+.frow>b{flex:none;font-size:13px;font-weight:700}
+.frow small{display:block;font-size:11px;color:var(--sub);font-weight:500;margin-top:2px;overflow-wrap:anywhere}
 .hlsz{display:flex;justify-content:flex-end;margin:-4px 0 8px}
 .hlic{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;margin-right:8px;font-style:normal;font-size:13px;font-weight:900;color:#fff;vertical-align:middle;border:2px solid #fff}
 .hlsz .seg button{min-width:0;padding:0 14px;font-size:13px;height:32px;white-space:nowrap}
@@ -583,8 +598,27 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <button class="btn sec zero hide" id="gZero">ゼロ合わせ（停車中にホルダーに固定して押す）</button>
   </div>
   <div class="stab" data-tab="data">
-  <div class="sh">オープンデータ<small class="snote">市や県が公開している施設のデータ（公共施設・観光施設・公衆トイレ）を検索に使っています。起動時に新しい版があれば自動で読み込みます</small></div>
-  <div class="srow"><span id="odInfo">読み込み中…</span></div>
+  <details class="fold" id="odFold"><summary><span>オープンデータ<small class="snote">市や県が公開している施設のデータ</small></span><b id="odTotal">読み込み中…</b></summary>
+    <div class="fbody"><small class="snote">公共施設・観光施設・公衆トイレなどを検索に使っています。起動時に新しい版があれば自動で読み込みます</small><div id="odInfo"></div></div>
+  </details>
+  <details class="fold" id="apiFold"><summary><span>使用API<small class="snote">このアプリが使っている外部のサービス</small></span><b>13</b></summary>
+    <div class="fbody">
+      <div class="frow"><span>OpenFreeMap<small>地図の表示（道路・建物・文字）</small></span></div>
+      <div class="frow"><span>国土地理院 地理院タイル<small>予備の地図（いつもの地図が表示できないとき）</small></span></div>
+      <div class="frow"><span>国土地理院 住所検索<small>住所・地名の検索、オープンデータの施設の位置の割り出し</small></span></div>
+      <div class="frow"><span>国土地理院 逆ジオコーダー<small>今いる場所や地図で押した場所の住所の表示</small></span></div>
+      <div class="frow"><span>Photon（komoot）<small>施設名・駅名の検索</small></span></div>
+      <div class="frow"><span>Overpass API（OpenStreetMap）<small>近くの店・駐車場、ルート沿いの検索、SA・PA・料金所・IC/JCT・オービスの取得（4つのサーバーを順に使用）</small></span></div>
+      <div class="frow"><span>OpenStreetMap API<small>検索結果のお店の支店名の補完</small></span></div>
+      <div class="frow"><span>Valhalla（FOSSGIS）<small>ルート検索（車・徒歩・自転車）</small></span></div>
+      <div class="frow"><span>OSRM（routing.openstreetmap.de）<small>ルート検索の予備（Valhallaが使えないとき）</small></span></div>
+      <div class="frow"><span>Wikipedia API<small>豆知識（近くや目的地周辺の記事）</small></span></div>
+      <div class="frow"><span>unpkg（MapLibre GL JS）<small>地図を動かすプログラムの読み込み</small></span></div>
+      <div class="frow"><span>jsDelivr（piper-plus など）<small>ブラウザ内の音声合成の部品の読み込み（音声案内で使うとき）</small></span></div>
+      <div class="frow"><span>GitHub Pages<small>このアプリ本体・オープンデータ・効果音の置き場所</small></span></div>
+      <small class="snote">どれも無料で使えるサービスです。ルート検索の結果に渋滞情報は入っていません</small>
+    </div>
+  </details>
   <div class="sh">東海地方のデータ<small class="snote">SA・PA・料金所・IC/JCT名・オービスを先にまとめて保存（月1回自動更新）。この範囲のルートは初回からすぐ一覧に出ます</small></div>
   <div class="srow"><span id="regInfo">未取得</span><button class="btn sec" id="regBtn" style="flex:none;height:36px;padding:0 14px">今すぐ取得</button></div>
   <div class="sh">バックアップ<small class="snote">お気に入り・履歴・自宅・設定などを文字にしてコピーし、あとで貼り付けて戻せます</small></div>
@@ -661,8 +695,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 {
 // このスマホで初めて開いたか（何か保存してあれば「使ったことがある」）。ほかの処理が保存する前に調べる
 const HAD_DATA = (() => { try { return Object.keys(localStorage).some(k => k.startsWith('car.')); } catch (e) { return true; } })();
-const APP_VER = 77;
-const APP_NEWS = ['大きいデータ（オープンデータ・東海地方のデータ・SA/PA の問い合わせ結果）の保存場所を IndexedDB に変更（数十〜数百MB 入る場所）。お気に入りや設定は今まで通り', '前の版で保存したデータは、初回起動時に自動で移します'];
+const APP_VER = 78;
+const APP_NEWS = ['設定 → データ の「オープンデータ」を、県ごと → 市ごとに開いて見られるようにしました', '設定 → データ に「使用API」を追加（どの外部サービスを何に使っているか）'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1706,7 +1740,7 @@ async function odLoad() {
         logLine(`オープンデータ：${st.name}（${d.items.length}件）を読み込み`);
       } catch (e) { if (!d) continue; }
     }
-    const set = {id: st.id, name: st.name, src: st.src, ver: st.ver, n: d.items.length};
+    const set = {id: st.id, name: st.name, label: st.label || '', pref: st.pref || '愛知県', src: st.src, ver: st.ver, n: d.items.length};
     sets.push(set);
     d.items.forEach((it, i) => all.push(odItem(it, set, i)));
   }
@@ -1738,9 +1772,17 @@ async function odGeocode(list, geo) {
   odInfo(); odLayer();
 }
 function odInfo(msg) {
-  const el = $('odInfo'); if (!el) return;
-  if (msg) { el.textContent = msg; return; }
-  el.innerHTML = odSets.map(st => `${esc(st.name)}：${st.n}件<small>${esc(st.src)}・版 ${esc(st.ver)}</small>`).join('<br>') || 'データなし';
+  const el = $('odInfo'), tot = $('odTotal'); if (!el) return;
+  if (msg) { el.textContent = ''; if (tot) tot.textContent = msg; return; }
+  if (!odSets.length) { el.textContent = ''; if (tot) tot.textContent = 'データなし'; return; }
+  // 県ごとにまとめる（開いている県は開いたまま）
+  const open = new Set([...el.querySelectorAll('details[open]')].map(d => d.dataset.pref));
+  const prefs = [];
+  odSets.forEach(st => { let g = prefs.find(p => p.name === st.pref); if (!g) prefs.push(g = {name: st.pref, sets: [], n: 0}); g.sets.push(st); g.n += st.n; });
+  const all = prefs.reduce((a, g) => a + g.n, 0);
+  if (tot) tot.textContent = all.toLocaleString() + '件';
+  el.innerHTML = prefs.map(g => `<details class="fold" data-pref="${esc(g.name)}"${open.has(g.name) ? ' open' : ''}><summary><span>${esc(g.name)}<small class="snote">${g.sets.length}のデータ</small></span><b>${g.n.toLocaleString()}件</b></summary><div class="fbody">` +
+    g.sets.map(st => `<div class="frow"><span>${esc(st.label || st.name)}<small>${esc(st.src)}・版 ${esc(st.ver)}</small></span><b>${st.n.toLocaleString()}件</b></div>`).join('') + '</div></details>').join('');
 }
 // 検索：名前・読み（カナ）・ジャンル（種類）で
 function odSearch(fqs, cat, c) {
