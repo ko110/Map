@@ -44,6 +44,8 @@ svg{display:block}
 .res:first-child{border-top:0}
 .res .ic{flex:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--card2);color:var(--acc);font-size:12px;font-weight:800}
 .res .ic.gsi{background:#0e7490;color:#fff}
+.hint.neterr{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#f59e0b;font-weight:700}
+.hint.neterr .btn{flex:none;height:34px;padding:0 14px}
 .res .ic.k-cvs{background:#2563eb;font-size:18px}.res .ic.k-fuel{background:#dc2626;font-size:18px}.res .ic.k-park{background:#1d4ed8;font-size:18px}
 .res .ic.k-food{background:#ea580c;font-size:18px}.res .ic.k-med{background:#be123c;font-size:18px}.res .ic.k-green{background:#15803d;font-size:18px}.res .ic.k-hwy{background:#047857;font-size:18px}
 .res .ic:not(.gsi):not(.fav):not(.rec){font-size:18px}
@@ -634,8 +636,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 68;
-const APP_NEWS = ['地図が背景だけになって何も表示されない不具合を修正（v67 で追加した施設マークの設定に誤りがありました）', '地図のエラーを「案内の記録」に残すように', '設定をタブで分けました（地図／案内／表示／データ）', '地図で目立たせる施設を追加し、種類ごとに大きさ「小・標準・大」を選べるように'];
+const APP_VER = 70;
+const APP_NEWS = ['通信を安定化：Overpass（店・SA/PA などの検索）は、前回速かったサーバーから聞き、1.5秒返ってこなければ次のサーバーにも聞くように（毎回4つ同時に聞くのをやめて、混雑による失敗を減らす）', 'エラー・時間切れになったサーバーは10分間あと回しに', '近くのお店検索が通信で失敗したときは「検索できませんでした（通信）」と表示し、「もう一度」ボタンを出すように'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1549,7 +1551,10 @@ async function nearSearch({q, alt, c, r = 15000, cat = null, signal, wide = true
     const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
     if (lat == null || t.highway || t.route || t.boundary || t.railway === 'rail') continue;   // 道路・路線などの名前は除く
     const inCat = !!cat && cat.ov.some(f => [...f.matchAll(/\["([^"]+)"(=|~)"([^"]+)"\]/g)].every(([, k, op, v]) => op === '=' ? t[k] === v : new RegExp(v).test(t[k] || '')));
-    let name = t['name:ja'] || t.name || t['brand:ja'] || t.brand;
+    // 駐車場：関係者専用・月極など、一般の人が止められないものは出さない
+    const isPark = t.amenity === 'parking';
+    if (isPark && (/^(private|no|permit|residents|delivery|agricultural|forestry|military|employees|staff)$/.test(t.access || '') || /月極|月ぎめ|契約/.test((t.name || '') + (t.operator || '')) || t.parking === 'garage_boxes')) continue;
+    let name = t['name:ja'] || t.name || t['brand:ja'] || t.brand || (isPark && (t['operator:ja'] || t.operator) ? (t['operator:ja'] || t.operator) + ' 駐車場' : '');
     if (!name) { if (!inCat) continue; name = cat.label; }   // 名前の無い駐車場・トイレなどは種類名で
     const br = t['branch:ja'] || t.branch;
     if (br && !name.includes(br)) name += ' ' + br;   // 支店名（〇〇SS・〇〇店）
@@ -1558,7 +1563,10 @@ async function nearSearch({q, alt, c, r = 15000, cat = null, signal, wide = true
     const kind = isSt ? '駅' : inCat ? cat.label : KIND_NAME[t.amenity || t.shop || t.tourism || t.leisure] || '';
     const yomi = ['name:ja-Hira', 'name:ja-Kana', 'name:ja_kana', 'name:ja-Latn', 'name:ja_rm', 'alt_name', 'old_name', 'short_name', 'official_name', 'name:en'].map(k => t[k]).filter(Boolean);
     const byYomi = base.some(b => { const fb = foldQ(b); return fb && yomi.some(v => foldQ(v).includes(fb)) && !foldQ(name).includes(fb); });
-    const x = {kind: t.amenity || t.shop || t.tourism || t.leisure || (t.railway ? 'station' : ''), p: [lon, lat], name, sub: [kind, [t['addr:city'], t['addr:quarter'] || t['addr:suburb'] || t['addr:neighbourhood']].filter(Boolean).join('')].filter(Boolean).join('・') || '近くのお店', src: 'poi', near: true, cat: inCat, yomi: byYomi, station: isSt};
+    const pkInfo = isPark ? [{'multi-storey': '立体', underground: '地下', rooftop: '屋上', surface: '平面'}[t.parking] || '', t.capacity && /^\d+$/.test(t.capacity) ? t.capacity + '台' : '',
+      t.charge ? '料金 ' + String(t.charge).replace(/\s*JPY/gi, '円').replace(/\/\s*(\d+)\s*min(utes?)?/gi, '/$1分').replace(/\/\s*(1\s*)?h(ours?)?\b/gi, '/1時間').replace(/\/\s*(1\s*)?days?\b/gi, '/1日') : t.fee === 'no' ? '無料' : '', t.access === 'customers' ? 'お客様用' : ''].filter(Boolean).join('・') : '';
+    const x = {pk: pkInfo, kind: t.amenity || t.shop || t.tourism || t.leisure || (t.railway ? 'station' : ''), p: [lon, lat], name, sub: [kind, [t['addr:city'], t['addr:quarter'] || t['addr:suburb'] || t['addr:neighbourhood']].filter(Boolean).join('')].filter(Boolean).join('・') || '近くのお店', src: 'poi', near: true, cat: inCat, yomi: byYomi, station: isSt};
+    if (pkInfo) x.sub = pkInfo + (x.sub && x.sub !== '駐車場' ? '・' + x.sub.replace(/^駐車場・?/, '') : '');
     if (!out0.some(y => hav(y.p, x.p) < 50 && y.name === x.name)) out0.push(x);
   }
   out0.sort((a, b) => hav(c, a.p) - hav(c, b.p));
@@ -1653,25 +1661,30 @@ async function suggest(q0) {
     addAll(areaNear); addAll(near); addAll(hwy); addAll(tiles); addAll(poi);   // 先に入れたもの（支店名つき）を優先
     const all = [...gsi, ...merged.filter(x => !gsi.some(g => hav(g.p, x.p) < 60))].filter(x => !local.some(l => hav(l.p, x.p) < 60));
     const api = all.map(x => [score(x), x]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
-    const alongF = along.filter(x => !local.some(l => hav(l.p, x.p) < 60));
-    const rest = api.filter(x => !alongF.some(a => hav(a.p, x.p) < 80));
-    items = [...local, ...alongF, ...rest];
+    const destF = atDest.filter(x => !local.some(l => hav(l.p, x.p) < 60));
+    const alongF = along.filter(x => !local.some(l => hav(l.p, x.p) < 60) && !destF.some(a => hav(a.p, x.p) < 80));
+    const rest = api.filter(x => !alongF.some(a => hav(a.p, x.p) < 80) && !destF.some(a => hav(a.p, x.p) < 80));
+    items = [...local, ...destF, ...alongF, ...rest];
     const tail = pending > 0 ? '<div class="hint">' + (split && !areaName ? `「${esc(split.area)}」の周りを探しています…` : nearOn ? '近くのお店も探しています…' : '検索中…') + '</div>'
       : items.length ? (near.some(x => x.wide) ? '<div class="hint">近くに無かったため、範囲を広げて探しました</div>' : '') : '<div class="hint">見つかりませんでした</div>';
     let html = '';
     items.forEach((x, i) => {
-      if (alongF.length && i === local.length) html += '<div class="sec-h">ルート沿い（この先）</div>';
-      if (alongF.length && i === local.length + alongF.length && rest.length) html += '<div class="sec-h">現在地の近く・その他</div>';
+      if (destF.length && i === local.length) html += `<div class="sec-h">目的地の近く（${esc(dest.name || '目的地')}）</div>`;
+      if (alongF.length && i === local.length + destF.length) html += '<div class="sec-h">ルート沿い（この先）</div>';
+      if ((alongF.length || destF.length) && i === local.length + destF.length + alongF.length && rest.length) html += '<div class="sec-h">現在地の近く・その他</div>';
       html += row(i, x);
     });
-    showList(html + tail);
+    // 近くのお店検索が通信で失敗したとき：「無い」のではなく「調べられなかった」と分かるように。もう一度ボタン付き
+    const errBox = pending === 0 && netErr ? '<div class="hint neterr">⚠️ 近くのお店を検索できませんでした（通信）<button class="btn sec" id="sugRetry">もう一度</button></div>' : '';
+    showList(html + (netErr && pending === 0 && !items.length ? '' : tail) + errBox);
   };
   const job = pr => { pending++; pr.catch(() => {}).finally(() => { pending--; render(); }); };
-  let along = [];
+  let along = [], atDest = [], netErr = false;
+  const ovJob = pr => job(pr.catch(e => { netErr = true; throw e; }));   // Overpass を使う検索：失敗したら「通信できませんでした」を出す
   render();   // 履歴・地図上の施設・IC などは、すぐ出す
   if (split) {
     // 場所（地名・駅など）を国土地理院で探して、いちばん近いものの周り 3km で名前を探す
-    job((async () => {
+    ovJob((async () => {
       const g = await cachedJson('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(split.area), ac.signal).catch(() => []);
       let pt = null;
       if (g && g.length) { const best = g.map(f => f.geometry.coordinates).sort((a, b) => hav(c, a) - hav(c, b))[0]; pt = best; areaName = g.find(f => f.geometry.coordinates === best).properties.title; }
@@ -1687,10 +1700,17 @@ async function suggest(q0) {
   }
   // IC・SA・PA などが保存データで見つかったときは、近くのお店検索はしない（無駄な通信をしない）。地図上で見つかっていれば、範囲を広げない
   const hwyQ = hwy.length && /(ic|インター|jct|ジャンクション|sa|pa|サービスエリア|パーキングエリア|料金所)$/i.test(foldQ(q0));
-  if (nearOn && (!split || ns) && !hwyQ) job(nearSearch({q, alt: normQ(q0), c, r: cat ? cat.r : 15000, cat, signal: ac.signal, wide: !tiles.length && !hwy.length}).then(r => { near = r; }));
+  if (nearOn && (!split || ns) && !hwyQ) ovJob(nearSearch({q, alt: normQ(q0), c, r: cat ? cat.r : 15000, cat, signal: ac.signal, wide: !tiles.length && !hwy.length}).then(r => { near = r; }));
   // ③ ルートを出しているとき：この先のルート沿い（約40km）で探して、先頭に「ルート沿い」としてまとめる
-  const rtNow = route && dest ? route : null;
-  if (rtNow && (cat || nearOn) && !split && !hwyQ) job((async () => {
+  // 目的地を決めているとき、駐車場は「目的地の近く」を一番上に（約800m。無ければ広げる）
+  const parkQ = cat && cat.label === '駐車場';
+  if (dest && dest.p && parkQ) ovJob((async () => {
+    const r = await nearSearch({q: '', alt: '', c: dest.p, r: 800, cat, signal: ac.signal, wide: true});
+    atDest = r.map(x => { const d = hav(dest.p, x.p); return {...x, base: dest.p, dd: d, sub: `目的地から${d < 1000 ? Math.round(d / 10) * 10 + 'm' : (d / 1000).toFixed(1) + 'km'}` + (x.sub && x.sub !== '駐車場' ? '・' + x.sub : '')}; })
+      .sort((a, b) => a.dd - b.dd).slice(0, 12);
+  })());
+  const rtNow = route && dest && !parkQ ? route : null;   // 駐車場はルート沿いでは探さない
+  if (rtNow && (cat || nearOn) && !split && !hwyQ) ovJob((async () => {
     const a0 = navigating ? curAlong : 0, a1 = Math.min(rtNow.dist, a0 + 40000);
     const pts = []; { const keep = route; route = rtNow; for (let d = a0; d <= a1; d += 1000) pts.push(pointAt(d)); route = keep; }
     if (pts.length < 2) return;
@@ -1757,6 +1777,7 @@ $('results').onclick = e => {
     if (pickFrom) { pickMode(false); setOrigin(x); planRoute(dest); return; }
     showPlace(x); return;
   }
+  if (e.target.closest('#sugRetry')) { const q = normQ($('q').value); if (q) { logLine('近くのお店検索：もう一度'); suggest(q); } return; }
   const b = e.target.closest('[data-i]'); if (!b) return;
   const x0 = items[+b.dataset.i];
   if (!x0) return;
@@ -2576,23 +2597,63 @@ $('rtClose').onclick = () => {
 // ===== 高速道路：前方の SA・PA と JCT・IC の名前（OpenStreetMap / Overpass）=====
 const OV = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 let ovErr = '';
-async function overpass(q, get = false, tmo = 20000) {
-  const acs = [];
-  const one = async url => {
-    const ac = new AbortController(); acs.push(ac);
-    const tm = setTimeout(() => ac.abort(), tmo);
-    try {
-      const res = get ? await fetch(url + '?data=' + encodeURIComponent(q), {signal: ac.signal})
-        : await fetch(url, {method: 'POST', body: 'data=' + encodeURIComponent(q), signal: ac.signal, headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}});
-      if (!res.ok) throw new Error(url.split('/')[2] + ' HTTP ' + res.status);
-      const j = await res.json();
-      if (!j || !j.elements) throw new Error(url.split('/')[2] + ' 応答がおかしい');
-      return j;
-    } catch (e) { throw new Error(e.name === 'AbortError' ? url.split('/')[2] + ' 時間切れ' : e.message.includes(url.split('/')[2]) ? e.message : url.split('/')[2] + ' ' + e.message); }
-    finally { clearTimeout(tm); }
-  };
-  try { const j = await Promise.any(OV.map(one)); acs.forEach(a => a.abort()); return j; }
-  catch (e) { ovErr = (e.errors || [e]).map(x => x.message).join(' / '); throw new Error('overpass'); }
+// ===== Overpass（OpenStreetMap の直接検索）への問い合わせ =====
+//   ・前回速かったサーバーから順に聞く。1.5秒返ってこなければ次のサーバーにも聞く（失敗したらすぐ次へ）
+//   ・いちばん早く正しく返ったものを使い、ほかは打ち切る
+//   ・エラー・時間切れになったサーバーは10分間あと回し（全部あと回しなら全部使う）
+const OV_HEDGE = 1500, OV_COOL = 600000;
+let ovStat = store.get('ovStat', {});   // サーバー → {ms: 平均の応答時間, cool: この時刻まであと回し}
+function ovOrder() {
+  const now = Date.now();
+  let list = OV.filter(u => !(ovStat[u] && ovStat[u].cool > now));
+  if (!list.length) list = OV.slice();
+  return list.map((u, i) => [u, (ovStat[u] && ovStat[u].ms) || 2500 + i * 300]).sort((a, b) => a[1] - b[1]).map(v => v[0]);
+}
+function ovMark(url, ok, ms, why) {
+  const st = ovStat[url] || {};
+  if (ok) { st.ms = st.ms ? Math.round(st.ms * .6 + ms * .4) : ms; st.cool = 0; }
+  else { st.cool = Date.now() + OV_COOL; try { logLine(`Overpass：${url.split('/')[2]} を10分あと回し（${why}）`); } catch (e) {} }
+  ovStat[url] = st;
+  try { store.set('ovStat', ovStat); } catch (e) {}
+}
+function overpass(q, get = false, tmo = 20000) {
+  const order = ovOrder(), acs = [], errs = [];
+  return new Promise((resolve, reject) => {
+    let started = 0, failed = 0, done = false, hedgeT = null;
+    const host = u => u.split('/')[2];
+    const startNext = () => {
+      if (done || started >= order.length) return;
+      const url = order[started++], ac = new AbortController(), t0 = Date.now(); acs.push(ac);
+      const tm = setTimeout(() => ac.abort(), tmo);
+      (async () => {
+        const res = get ? await fetch(url + '?data=' + encodeURIComponent(q), {signal: ac.signal})
+          : await fetch(url, {method: 'POST', body: 'data=' + encodeURIComponent(q), signal: ac.signal, headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}});
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const j = await res.json();
+        if (!j || !j.elements) throw new Error('応答がおかしい');
+        return j;
+      })().then(j => {
+        clearTimeout(tm);
+        if (done) return;
+        done = true; clearTimeout(hedgeT);
+        ovMark(url, true, Date.now() - t0);
+        acs.forEach(a => { if (a !== ac) a.abort(); });
+        resolve(j);
+      }).catch(e => {
+        clearTimeout(tm);
+        if (done) return;   // ほかが先に返って、こちらを打ち切っただけ
+        const why = e.name === 'AbortError' ? '時間切れ' : e.message;
+        errs.push(host(url) + ' ' + why);
+        ovMark(url, false, 0, why);
+        failed++;
+        if (failed >= order.length) { done = true; clearTimeout(hedgeT); ovErr = errs.join(' / '); reject(new Error('overpass')); return; }
+        startNext();   // 失敗したら、待たずに次のサーバーへ
+      });
+    };
+    startNext();
+    const hedge = () => { if (done) return; startNext(); if (started < order.length) hedgeT = setTimeout(hedge, OV_HEDGE); };
+    hedgeT = setTimeout(hedge, OV_HEDGE);
+  });
 }
 // Overpass の結果を、約5km四方のマスごとに端末へ保存（14日間）。同じ道をもう一度調べるときは通信しない
 const OVC_DAYS = 14, OVC_MAX = 800, CELL = 0.05;
