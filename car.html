@@ -578,7 +578,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="sh">音声</div>
   <div class="seg wide" id="sSound"><button data-v="voice">音声</button><button data-v="chime">チャイム</button><button data-v="off">オフ</button></div>
   <div class="srow"><span>音量 <b id="sVolVal"></b></span><div class="seg" id="sVolP"><button data-v="小">小</button><button data-v="中">中</button><button data-v="大">大</button></div></div>
-  <input id="sVolRange" type="range" min="10" max="250" step="5" style="width:100%;accent-color:var(--blue)">
+  <input id="sVolRange" type="range" min="10" max="400" step="5" style="width:100%;accent-color:var(--blue)">
   <div class="srow"><span>マナーモードでも鳴らす<small>ONにすると、YouTube などの音楽は止まります</small></span><label class="tg"><input type="checkbox" id="sSilent"><i></i></label></div>
   <div class="srow"><span>休憩のお知らせ<small>案内を始めてから1時間ごと</small></span><div class="seg" id="sRest"><button data-v="1">1時間</button><button data-v="0">オフ</button></div></div>
   <div class="srow"><span>交差点の自動拡大<small>一般道で曲がる交差点に近づいたとき</small></span><div class="seg" id="sTZ"><button data-v="0">オフ</button><button data-v="0.5">弱め</button><button data-v="0.8">標準</button></div></div>
@@ -659,7 +659,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div id="volRow">
     <div class="vhead">音量 <b id="volVal">100%</b></div>
     <div class="vrow"><button data-vol="小">小</button><button data-vol="中">中</button><button data-vol="大">大</button></div>
-    <input id="volRange" type="range" min="10" max="250" step="5" value="100">
+    <input id="volRange" type="range" min="10" max="400" step="5" value="100">
   </div>
   <label class="silentRow"><input type="checkbox" id="silentChk"> マナーモードでも鳴らす<small>ONにすると、YouTube などの音楽は止まります</small></label>
   <button id="logBtn" class="logb">案内の記録を見る</button>
@@ -695,8 +695,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 {
 // このスマホで初めて開いたか（何か保存してあれば「使ったことがある」）。ほかの処理が保存する前に調べる
 const HAD_DATA = (() => { try { return Object.keys(localStorage).some(k => k.startsWith('car.')); } catch (e) { return true; } })();
-const APP_VER = 78;
-const APP_NEWS = ['設定 → データ の「オープンデータ」を、県ごと → 市ごとに開いて見られるようにしました', '設定 → データ に「使用API」を追加（どの外部サービスを何に使っているか）'];
+const APP_VER = 79;
+const APP_NEWS = ['音量を最大 400% まで上げられるようにしました（大きくするほど音が割れやすくなります）', '車のアイコンの色を「黒」にすると真っ黒に見えていたのを直しました'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1254,8 +1254,10 @@ meEl.className = 'me';
 // 車のアイコン（上から見た形・上が進む向き）。オリジナルの簡単な絵
 const CAR_COLORS = {'#3b82f6': '青', '#ef4444': '赤', '#f8fafc': '白', '#111827': '黒', '#94a3b8': 'シルバー', '#10b981': '緑', '#facc15': '黄', '#f97316': 'オレンジ'};
 function carSVG(kind, c, size = 40) {
-  const dark = '#1e293b', glass = 'rgba(15,23,42,.75)', st = c === '#f8fafc' ? '#334155' : '#fff';
-  const halo = `<circle cx="20" cy="20" r="19" fill="${c}" opacity=".18"/>`;
+  // 黒い車：窓や線を明るい色にして、真っ黒に見えないように
+  const blk = c === '#111827';
+  const dark = blk ? '#cbd5e1' : '#1e293b', glass = blk ? 'rgba(203,213,225,.8)' : 'rgba(15,23,42,.75)', st = c === '#f8fafc' ? '#334155' : '#fff';
+  const halo = `<circle cx="20" cy="20" r="19" fill="${blk ? '#fff' : c}" opacity="${blk ? '.28' : '.18'}"/>`;
   const body = {
     arrow: `<path d="M20 5l11 27-11-6-11 6z" fill="${c}" stroke="${st}" stroke-width="2.5" stroke-linejoin="round"/>`,
     sedan: `<rect x="12.5" y="4" width="15" height="32" rx="7" fill="${c}" stroke="${st}" stroke-width="1.6"/><path d="M14.5 13.5q5.5-3 11 0l-1.2 4h-8.6z" fill="${glass}"/><rect x="15.6" y="18.3" width="8.8" height="7.5" rx="1.5" fill="${c}" stroke="${glass}" stroke-width=".8"/><path d="M15.2 26.8h9.6l-.9 3.2q-3.9 1.3-7.8 0z" fill="${glass}"/>`,
@@ -3507,7 +3509,7 @@ function outNode() {
   return master;
 }
 function setVol(v) {
-  vol = Math.max(.1, Math.min(2.5, v)); store.set('vol', vol);
+  vol = Math.max(.1, Math.min(4, v)); store.set('vol', vol);
   if (master) master.gain.setValueAtTime(vol, actx.currentTime);
   renderVolPanel();
 }
