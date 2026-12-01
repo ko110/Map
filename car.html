@@ -634,8 +634,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 67;
-const APP_NEWS = ['設定をタブで分けました（地図／案内／表示／データ）。最後に開いたタブを覚えます', '地図で目立たせる施設を追加：駐車場・トイレ・病院・飲食店・カフェ・ドラッグストア・スーパー・銀行ATM・ホテル・EV充電・温泉（はじめは OFF、コンビニだけ ON）', '目立たせるマークの大きさを種類ごとに「小・標準・大」で選べるように'];
+const APP_VER = 68;
+const APP_NEWS = ['地図が背景だけになって何も表示されない不具合を修正（v67 で追加した施設マークの設定に誤りがありました）', '地図のエラーを「案内の記録」に残すように', '設定をタブで分けました（地図／案内／表示／データ）', '地図で目立たせる施設を追加し、種類ごとに大きさ「小・標準・大」を選べるように'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -858,10 +858,13 @@ let hlOn = Object.assign({cvs: true}, store.get('hl', {}));   // はじめはコ
 let hlSize = store.get('hlSize', {});   // 種類ごとの大きさ：s 小／m 標準／l 大
 const HL_MUL = {s: .75, m: 1, l: 1.35};
 const hlMul = k => HL_MUL[hlSize[k] || 'm'];
-const hlIconSize = d => { const m = hlMul(d.k); return ['interpolate', ['linear'], ['zoom'], d.z, .5 * m, d.z + 2, .65 * m, 17, .8 * m]; };
+// 拡大率ごとのマークの大きさ。区切りの拡大率は必ず小さい順（同じ値が2つあると、地図全体が表示されなくなる）
+const hlIconSize = d => { const m = hlMul(d.k), z1 = Math.min(d.z + 2, 16.5), z2 = Math.max(17, z1 + .5);
+  return ['interpolate', ['linear'], ['zoom'], d.z, .5 * m, z1, .65 * m, z2, .8 * m]; };
 const hlTextSize = d => Math.round(12 * (hlMul(d.k) > 1 ? 1.15 : hlMul(d.k) < 1 ? .92 : 1));
 let POI_ORIG = {};   // 普通の施設マークの、書き換える前の設定（ON/OFF を切り替えたときに作り直すため）
-function hlExcl() { const on = HLDEF.filter(d => hlOn[d.k]); return on.length ? ['any', ...on.map(d => d.f)] : null; }
+let hlBroken = false;   // 施設マークの設定で地図にエラーが出たら、施設マークなしで地図を読み直す（地図が真っ白にならないように）
+function hlExcl() { if (hlBroken) return null; const on = HLDEF.filter(d => hlOn[d.k]); return on.length ? ['any', ...on.map(d => d.f)] : null; }
 // "{class}_11" のような書き方を式に直す（式ならそのまま）
 function tokExpr(v) {
   if (typeof v !== 'string') return v;
@@ -922,7 +925,7 @@ function patchStyle(js, isDark) {
         z => { ly.minzoom = Math.max(ly.minzoom || 0, z); }, k => ly.layout[k]);
     } catch (e) {}
   }
-  try { if (!usingBackup && js.sources && js.sources.openmaptiles) HLDEF.forEach(d => { if (!js.layers.some(l => l.id === 'hl-' + d.k)) js.layers.push(hlLayer(d, isDark, hlFont(js.layers))); }); } catch (e) {}
+  try { if (!usingBackup && !hlBroken && js.sources && js.sources.openmaptiles) HLDEF.forEach(d => { if (!js.layers.some(l => l.id === 'hl-' + d.k)) js.layers.push(hlLayer(d, isDark, hlFont(js.layers))); }); } catch (e) {}
   return js;
 }
 // 地図の見た目を読み込む：JSON を取って書き換えてから setStyle（差分ではなく丸ごと入れ替え）。だめなら URL のまま
@@ -957,7 +960,7 @@ function customize() {
   }
   addHlIcons();
   try {   // URL のまま読んだときも、目立たせる層を足す
-    if (style.sources && style.sources.openmaptiles) HLDEF.forEach(d => {
+    if (style.sources && style.sources.openmaptiles && !hlBroken) HLDEF.forEach(d => {
       const id = 'hl-' + d.k;
       if (map.getLayer(id)) { map.setPaintProperty(id, 'text-color', dark ? d.night : d.day); map.setPaintProperty(id, 'text-halo-color', dark ? '#0f172a' : '#ffffff'); map.setLayoutProperty(id, 'visibility', hlOn[d.k] ? 'visible' : 'none'); }
       else map.addLayer(hlLayer(d, dark, hlFont(style.layers)));
@@ -978,6 +981,10 @@ function useBackupMap(why) {
   try { map.setStyle(GSI_STYLE); } catch (e) {}
 }
 setTimeout(() => { if (!styleOk) useBackupMap('時間切れ'); }, 12000);
+// 地図のエラーは「案内の記録」に残す（同じものは1回だけ）
+const mapErrSeen = new Set();
+map.on('error', e => { try { const m = String((e && e.error && e.error.message) || e && e.error || '');
+  if (!hlBroken && /hl-|interpolate|"case"|layers\.\d+/.test(m)) { hlBroken = true; logLine('地図：施設マークの設定でエラー → 施設マークなしで読み直します'); setTimeout(() => loadMapStyle(dark), 300); } if (m && !mapErrSeen.has(m) && mapErrSeen.size < 20) { mapErrSeen.add(m); logLine('地図のエラー：' + m.slice(0, 160)); } } catch (e2) {} });
 map.on('error', e => { if (!styleOk && e && e.error && /styles|style/i.test(String(e.error.message || '') + String((e.error.url || '')))) useBackupMap('読み込み失敗'); });
 
 // 昼・夜の切り替え（ワンタップ）
