@@ -707,8 +707,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 {
 // このスマホで初めて開いたか（何か保存してあれば「使ったことがある」）。ほかの処理が保存する前に調べる
 const HAD_DATA = (() => { try { return Object.keys(localStorage).some(k => k.startsWith('car.')); } catch (e) { return true; } })();
-const APP_VER = 88;
-const APP_NEWS = ['「ENEOS」で探したとき、地図に「エネオス」とカタカナで登録されているお店も出るように（ほかの略称・別名も同じ）', '検索の通信が失敗しにくいように（調子の悪いサーバーも最後の予備として使います）', '「このエリアで再検索」で、そのエリアの外の履歴が出ないように'];
+const APP_VER = 90;
+const APP_NEWS = ['国土地理院の検索で出る、100km以上遠い施設名（例：ENEOS株式会社東北支店）は一覧に出さないように。住所・地名は今まで通り', '「地図を広く見る」で、遠く離れた結果（全国の地名など）まで入れて日本全体にならないように', '「ENEOS」で探したとき、地図に「エネオス」とカタカナで登録されているお店も出るように（ほかの略称・別名も同じ）', '検索の通信が失敗しにくいように（調子の悪いサーバーも最後の予備として使います）', '「このエリアで再検索」で、そのエリアの外の履歴が出ないように'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1427,7 +1427,10 @@ function setResPins(list, final) {
 function fitRes() {
   if (!resPts.length || navigating) return;
   const r = $('results'), top = r.classList.contains('hide') ? $('search').getBoundingClientRect().bottom : r.getBoundingClientRect().bottom;
-  const bb = new maplibregl.LngLatBounds(); resPts.forEach(p => bb.extend(p));
+  // 遠くに飛び離れた結果（国土地理院の全国の地名など）は、範囲合わせに入れない：近い3件目までの距離の3倍（最低5km）まで
+  const c0 = resSeq.c || center(), ds = resPts.map(p => hav(c0, p)), srt = ds.slice().sort((a, b) => a - b);
+  const lim = Math.max(5000, srt[Math.min(2, srt.length - 1)] * 3);
+  const bb = new maplibregl.LngLatBounds(); resPts.forEach((p, i) => { if (ds[i] <= lim) bb.extend(p); });
   resProg = true;
   try { map.fitBounds(bb, {padding: {top: Math.min(top + 30, innerHeight * .55), bottom: 130, left: 50, right: 70}, maxZoom: 16, duration: 600}); } catch (e) {}
   setTimeout(() => { resProg = false; }, 800);
@@ -1923,7 +1926,7 @@ async function suggest(q0, opt = {}) {
   sugOpt = opt;   // 「もう一度」で同じ条件（このエリアで再検索なら同じ場所）で探すため
   const q = expand(normQ(q0));
   const seq = ++sugSeq, c = opt.at || center();
-  resSeq = {seq, fit: !opt.at, fitted: false};   // 「このエリアで再検索」のときは地図を動かさない
+  resSeq = {seq, fit: !opt.at, fitted: false, c};   // 「このエリアで再検索」のときは地図を動かさない
   if (sugAc) sugAc.abort();                 // 前の検索の通信は打ち切る（古い結果で上書きしない）
   const ac = sugAc = new AbortController();
   const local = localMatch(q0).filter(x => !(opt.at && x.p && hav(c, x.p) > (opt.r || 15000) * 1.3));   // 再検索：履歴なども、そのエリアの外は出さない
@@ -2040,7 +2043,8 @@ async function suggest(q0, opt = {}) {
     .then(js => {
       const all = [];
       js.forEach(j => (j || []).slice(0, 8).forEach(f => { const x = {p: f.geometry.coordinates, name: f.properties.title, sub: '国土地理院 住所・地名', src: 'gsi'}; if (!all.some(a => a.name === x.name && hav(a.p, x.p) < 60)) all.push(x); }));
-      gsi = all.sort((a, b) => hav(c, a.p) - hav(c, b.p)).slice(0, 8);
+      // 100km より遠い地名は、住所（〇〇県・〇〇市・〇丁目など）のときだけ出す。「ENEOS株式会社東北支店」のような遠くの施設名は出さない
+      gsi = all.filter(x => hav(c, x.p) <= 100000 || /[都道府県市区町村郡]|丁目|番地/.test(x.name)).sort((a, b) => hav(c, a.p) - hav(c, b.p)).slice(0, 8);
     }));
   // ② お店・施設（近い順）。お店は OpenStreetMap 本体から支店名を取って「ローソン 〇〇店」に。ひらがなだけならカタカナでも聞く
   const pvs = [q, ...vs.filter(v => v !== q && /[\u30a1-\u30f6]/.test(v))].slice(0, 2);
