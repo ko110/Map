@@ -707,8 +707,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 {
 // このスマホで初めて開いたか（何か保存してあれば「使ったことがある」）。ほかの処理が保存する前に調べる
 const HAD_DATA = (() => { try { return Object.keys(localStorage).some(k => k.startsWith('car.')); } catch (e) { return true; } })();
-const APP_VER = 85;
-const APP_NEWS = ['検索結果のピンを赤・大きめにして、地図の施設アイコン（コンビニなど）と見分けやすくしました', '「このエリアで再検索」で遠くの場所が混ざるのを修正。そのエリアの中だけを探します', '「駐車場」などジャンルで探したときは、自転車駐車場やトイレなど別の種類は出しません'];
+const APP_VER = 86;
+const APP_NEWS = ['「駐車場」などジャンルで探したとき、遠い場所は出さないように（近くに多ければ近くだけ。最大30km）', '検索が通信で失敗したとき、理由を小さく表示するように。「もう一度」は同じ場所で探し直します'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1911,7 +1911,9 @@ function regSearch(q, c) {
     return out.sort((a, b) => hav(c, a.p) - hav(c, b.p)).slice(0, 6);
   } catch (e) { return []; }
 }
+let sugOpt = {};
 async function suggest(q0, opt = {}) {
+  sugOpt = opt;   // 「もう一度」で同じ条件（このエリアで再検索なら同じ場所）で探すため
   const q = expand(normQ(q0));
   const seq = ++sugSeq, c = opt.at || center();
   resSeq = {seq, fit: !opt.at, fitted: false};   // 「このエリアで再検索」のときは地図を動かさない
@@ -1956,7 +1958,14 @@ async function suggest(q0, opt = {}) {
     // ジャンルで探したとき（例：駐車場）は、別のジャンルの施設（自転車駐車場・駐車場トイレなど）を名前に含んでいても出さない
     const othK = cat ? new Set(CATS.filter(o => o !== cat).flatMap(o => o.omt).filter(k => !cat.omt.includes(k))) : null;
     const all = [...gsi, ...merged.filter(x => !gsi.some(g => hav(g.p, x.p) < 60))].filter(x => !local.some(l => hav(l.p, x.p) < 60) && !(othK && x.kind && othK.has(x.kind)) && !(opt.at && hav(c, x.p) > (opt.r || 15000) * 1.3));   // 再検索：そのエリアの外は出さない
-    const api = all.map(x => [score(x), x]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
+    // ジャンル（駐車場など）で探したときは、遠すぎるものは出さない：近くの5件目までの距離の2倍か、そのジャンルの範囲の4倍（駐車場なら6km）の広い方まで。最大30km
+    let allF = all;
+    if (cat && !opt.at && !split) {
+      const ds = all.filter(x => x.src !== 'gsi').map(x => hav(c, x.p)).sort((a, b) => a - b);
+      const L = Math.min(30000, Math.max(cat.r * 4, (ds[Math.min(4, ds.length - 1)] || 0) * 2));
+      allF = all.filter(x => hav(c, x.p) <= L);
+    }
+    const api = allF.map(x => [score(x), x]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
     const destF = atDest.filter(x => !local.some(l => hav(l.p, x.p) < 60));
     const alongF = along.filter(x => !local.some(l => hav(l.p, x.p) < 60) && !destF.some(a => hav(a.p, x.p) < 80));
     const rest = api.filter(x => !alongF.some(a => hav(a.p, x.p) < 80) && !destF.some(a => hav(a.p, x.p) < 80));
@@ -1971,7 +1980,7 @@ async function suggest(q0, opt = {}) {
       html += row(i, x);
     });
     // 近くのお店検索が通信で失敗したとき：「無い」のではなく「調べられなかった」と分かるように。もう一度ボタン付き
-    const errBox = pending === 0 && netErr ? '<div class="hint neterr">⚠️ 近くのお店を検索できませんでした（通信）<button class="btn sec" id="sugRetry">もう一度</button></div>' : '';
+    const errBox = pending === 0 && netErr ? `<div class="hint neterr"><span>⚠️ 近くのお店を検索できませんでした（通信）${ovErr ? `<br><small style="font-weight:500;opacity:.8">${esc(ovErr.slice(0, 160))}</small>` : ''}</span><button class="btn sec" id="sugRetry">もう一度</button></div>` : '';
     showList(resBar() + html + (netErr && pending === 0 && !items.length ? '' : tail) + errBox, true);
     setResPins(items, pending === 0);
   };
@@ -2127,7 +2136,7 @@ $('results').onclick = e => {
     showPlace(x); return;
   }
   if (e.target.closest('#resMini')) { const on = !$('results').classList.contains('mini'); miniList(on); if (on) { $('q').blur(); setTimeout(fitRes, 50); } return; }
-  if (e.target.closest('#sugRetry')) { const q = normQ($('q').value); if (q) { logLine('近くのお店検索：もう一度'); suggest(q); } return; }
+  if (e.target.closest('#sugRetry')) { const q = normQ($('q').value); if (q) { logLine('近くのお店検索：もう一度'); suggest(q, sugOpt); } return; }
   const b = e.target.closest('[data-i]'); if (!b) return;
   const x0 = items[+b.dataset.i];
   if (!x0) return;
@@ -2156,7 +2165,7 @@ $('reSearch').onclick = () => {
   $('reSearch').classList.add('hide');
   const b = map.getBounds(), c = map.getCenter().toArray();
   const cat = catOf(q);   // ジャンルは、そのジャンルの範囲の3倍まで（駐車場なら4.5km）。広すぎると数が多すぎて取りこぼす
-  const r = Math.max(300, Math.min(cat ? cat.r * 3 : 15000, hav(c, [b.getEast(), b.getNorth()]) * .85));
+  const r = Math.round(Math.max(300, Math.min(cat ? cat.r * 3 : 15000, hav(c, [b.getEast(), b.getNorth()]) * .85)));
   logLine(`このエリアで再検索：「${q}」半径${(r / 1000).toFixed(1)}km`);
   suggest(q, {at: c, r});
 };
