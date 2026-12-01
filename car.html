@@ -92,11 +92,11 @@ body.nav #poiBar{top:auto;left:12px;bottom:calc(var(--navbar,96px) + 80px);flex-
 body.nav #poiBar button{width:46px;height:46px;padding:0;justify-content:center;border-radius:50%}
 body.nav #poiBar button span{display:none}
 body.nav #poiBar button i{font-size:21px}
-.rpin{position:relative;width:30px;height:30px;cursor:pointer}
+.rpin{width:30px;height:30px;cursor:pointer}
 .rpin i{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#475569;color:#fff;font-style:normal;font-size:15px;font-weight:900;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.45)}
 .rpin span{position:absolute;top:32px;left:50%;transform:translateX(-50%);max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;font-weight:800;color:var(--ink);text-shadow:0 0 3px var(--bg,#0b1220),0 0 3px var(--bg,#0b1220),0 0 2px var(--bg,#0b1220);pointer-events:none}
 .rpin.k-cvs i{background:#2563eb}.rpin.k-fuel i{background:#dc2626}.rpin.k-park i{background:#1d4ed8}.rpin.k-food i{background:#ea580c}.rpin.k-med i{background:#be123c}.rpin.k-green i{background:#15803d}.rpin.k-hwy i{background:#047857}.rpin.gsi i{background:#0e7490;font-size:10px}.rpin.fav i{background:#f59e0b}
-.rpin.sel{z-index:3}.rpin.sel i{transform:scale(1.25);background:#ef4444;transition:transform .15s}
+.rpin.sel{z-index:3!important}.rpin.sel i{transform:scale(1.25);background:#ef4444;transition:transform .15s}
 #results.mini{max-height:min(30vh,240px)}
 .resbar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line);font-size:13px;color:var(--sub);font-weight:700}
 .resbar button{height:30px;padding:0 12px;border-radius:9px;background:var(--card2);color:var(--ink);font-weight:800;font-size:13px}
@@ -707,8 +707,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 {
 // このスマホで初めて開いたか（何か保存してあれば「使ったことがある」）。ほかの処理が保存する前に調べる
 const HAD_DATA = (() => { try { return Object.keys(localStorage).some(k => k.startsWith('car.')); } catch (e) { return true; } })();
-const APP_VER = 82;
-const APP_NEWS = ['検索結果を地図にもピンで出すようにしました（20件まで）。キーボードを閉じると一覧が小さくなり、ピンが全部見えるように地図が合います', 'ピンを押すとその場所の画面に。地図を動かすと「このエリアで再検索」が出ます'];
+const APP_VER = 83;
+const APP_NEWS = ['検索結果を地図にもピンで出すようにしました（20件まで）。キーボードを閉じると一覧が小さくなり、ピンが全部見えるように地図が合います', 'ピンの位置がずれていたのを直しました', 'ピンを押すとその場所の画面に。地図を動かすと「このエリアで再検索」が出ます'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
