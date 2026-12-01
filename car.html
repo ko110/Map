@@ -138,6 +138,7 @@ body.nav #poiCard{bottom:calc(var(--navbar,96px) + 12px)}
 .pin.from svg path{fill:#10b981}
 .sheet .sub{color:var(--sub);font-size:14px;margin-top:2px}
 .plInfo{margin-top:4px;font-size:14px;font-weight:700;color:var(--ink)}
+.plMore{margin-top:4px;font-size:13px;line-height:1.5;color:var(--sub)}.plMore b{color:var(--ink);font-weight:700}.plMore .src{font-size:11.5px;opacity:.85}
 .plInfo .op{color:#16a34a}.plInfo .cl{color:#dc2626}.plInfo .oh{color:var(--sub);font-weight:500}
 #plAddr:empty{display:none}
 .plIc.k-cvs{background:#2563eb}.plIc.k-fuel{background:#dc2626}.plIc.k-park{background:#1d4ed8}.plIc.k-food{background:#ea580c}.plIc.k-med{background:#be123c}.plIc.k-green{background:#15803d}.plIc.k-hwy{background:#047857}
@@ -457,6 +458,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <div id="placeSheet" class="sheet hide">
   <h2 id="plName"></h2>
   <div class="plInfo hide" id="plInfo"></div>
+  <div class="plMore hide" id="plMore"></div>
   <div class="sub" id="plAddr"></div>
   <div class="sub" id="plSub"></div>
   <div class="acts">
@@ -581,6 +583,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <button class="btn sec zero hide" id="gZero">ゼロ合わせ（停車中にホルダーに固定して押す）</button>
   </div>
   <div class="stab" data-tab="data">
+  <div class="sh">オープンデータ<small class="snote">市や県が公開している施設のデータ（公共施設・観光施設・公衆トイレ）を検索に使っています。起動時に新しい版があれば自動で読み込みます</small></div>
+  <div class="srow"><span id="odInfo">読み込み中…</span></div>
   <div class="sh">東海地方のデータ<small class="snote">SA・PA・料金所・IC/JCT名・オービスを先にまとめて保存（月1回自動更新）。この範囲のルートは初回からすぐ一覧に出ます</small></div>
   <div class="srow"><span id="regInfo">未取得</span><button class="btn sec" id="regBtn" style="flex:none;height:36px;padding:0 14px">今すぐ取得</button></div>
   <div class="sh">バックアップ<small class="snote">お気に入り・履歴・自宅・設定などを文字にしてコピーし、あとで貼り付けて戻せます</small></div>
@@ -657,8 +661,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 {
 // このスマホで初めて開いたか（何か保存してあれば「使ったことがある」）。ほかの処理が保存する前に調べる
 const HAD_DATA = (() => { try { return Object.keys(localStorage).some(k => k.startsWith('car.')); } catch (e) { return true; } })();
-const APP_VER = 72;
-const APP_NEWS = ['初めて開いた人には、使い方の案内（3枚）を表示。設定の「データ」タブの「使い方を見る」からいつでも見られます', 'バージョン情報（このお知らせ）は、新しい版になったときだけ表示するように'];
+const APP_VER = 76;
+const APP_NEWS = ['オープンデータを追加：豊川市の公共施設・観光施設・公衆トイレ、愛知県の公衆トイレを検索に（市・県の公式データを優先して表示）', '施設の画面に、利用時間・料金・バリアフリートイレ・設置場所・出典を表示', '「観光」「体育館」「公民館」「資料館」などのジャンル検索を追加', '「トイレ」を目立たせる設定が ON のとき、オープンデータのトイレも地図に表示'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -698,7 +702,7 @@ function showSoundNote(close) {
 const GUIDE = [
   ['⚠️ 使うときの注意', ['お気に入りや履歴は、このスマホの中だけに保存されます', '渋滞は考慮しません', '地図にない店や、閉店した店が出ることがあります', 'このあと位置情報の許可が出たら「許可」を押してください']],
   ['🔔 音声案内について', ['マナーモードだと音声が鳴りません（解除してください）', 'イヤホンをつけていれば、マナーモードでも音声が聞こえます', 'マナーモードのまま鳴らす設定もあります（設定 → 案内）<small class="gnote">※ マナーモードのまま ON にすると、再生中の音楽や動画が止まる場合があります</small>']],
-  ['📖 使い方', ['検索欄で店や住所を探す →「ルート検索」→「案内開始」', '地図を長押しすると、そこを目的地にできます', '地図のお店のマークを押すと、店名や営業時間が見られます', '右下の歯車ボタンで設定を開く']],
+  ['📖 使い方', ['検索欄で店や住所を探す →「ルート検索」→「案内開始」', '地図を長押しすると、そこを目的地にできます', '地図のお店のマークを押すと、店名や営業時間が見られます', '右下の歯車ボタンで設定を開く', 'iPhone の Safari での利用がおすすめです<small class="gnote">※ ほかのブラウザやAndroidでは、一部うまく動かないことがあります</small>']],
 ];
 function showGuide(i = 0) {
   const el = $('news'), g = GUIDE[i], last = i === GUIDE.length - 1;
@@ -951,6 +955,7 @@ map.on('styleimagemissing', e => { if (e && /^hl-ic-/.test(e.id)) addHlIcons(); 
 // 設定で ON/OFF を変えたとき：目立たせる層の表示と、普通の施設マークから外す条件を作り直す
 function applyHl() {
   store.set('hl', hlOn); store.set('hlSize', hlSize);
+  try { odLayer(); } catch (e) {}
   if (usingBackup) return;
   HLDEF.forEach(d => { try { const id = 'hl-' + d.k; if (!map.getLayer(id)) return;
     map.setLayoutProperty(id, 'visibility', hlOn[d.k] ? 'visible' : 'none');
@@ -1018,6 +1023,7 @@ function customize() {
     });
   } catch (e) {}
   addRouteLayers();
+  odLayer();
 }
 map.on('style.load', customize);
 const GSI_STYLE = {version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
@@ -1305,13 +1311,15 @@ const KIND_IC = [
   [/^(car_wash)$/, '🚿', ''], [/^(police)$/, '👮', ''], [/^(townhall)$/, '🏛️', ''], [/^(library)$/, '📚', ''], [/^(cinema|theatre)$/, '🎬', ''],
   [/^(place_of_worship|shrine|temple)$/, '⛩️', ''], [/^(public_bath|spa|sauna)$/, '♨️', ''], [/^(doityourself|hardware)$/, '🔨', ''],
   [/^(electronics)$/, '📺', ''], [/^(books)$/, '📖', ''], [/^(clothes|shoes)$/, '👕', ''], [/^(hairdresser)$/, '💈', ''], [/^(laundry)$/, '🧺', ''],
-  [/^(station|halt|stop_position|platform)$/, '🚉', ''], [/^(hwy)$/, '🛣️', 'k-hwy'], [/^(variety_store|department_store|mall)$/, '🛍️', ''],
+  [/^(station|halt|stop_position|platform)$/, '🚉', ''], [/^(tourism|attraction|viewpoint|theme_park)$/, '⭐', ''], [/^(museum|gallery)$/, '🏛️', ''],
+  [/^(sports_centre|stadium|pitch)$/, '🏟️', ''], [/^(community_centre|arts_centre|theatre)$/, '🏢', ''], [/^(social_facility)$/, '🤝', ''], [/^(fire_station)$/, '🚒', ''], [/^(public)$/, '🏢', ''], [/^(hwy)$/, '🛣️', 'k-hwy'], [/^(variety_store|department_store|mall)$/, '🛍️', ''],
 ];
 const KIND_NAME = {fuel: 'ガソリンスタンド', convenience: 'コンビニ', parking: '駐車場', bicycle_parking: '駐輪場', restaurant: '飲食店', fast_food: 'ファストフード', cafe: 'カフェ',
   pub: '居酒屋・バー', bar: '居酒屋・バー', supermarket: 'スーパー', chemist: 'ドラッグストア', pharmacy: '薬局', hospital: '病院', clinic: 'クリニック', doctors: '医院', dentist: '歯医者',
   toilets: 'トイレ', bank: '銀行', atm: 'ATM', post_office: '郵便局', hotel: 'ホテル', guest_house: '宿', park: '公園', school: '学校', university: '大学', charging_station: 'EV充電',
   car_wash: '洗車場', police: '警察', townhall: '役所', library: '図書館', cinema: '映画館', place_of_worship: '神社・寺', public_bath: '温泉・銭湯', doityourself: 'ホームセンター',
-  hardware: 'ホームセンター', electronics: '家電量販店', books: '本屋', clothes: '服の店', hairdresser: '美容院・床屋', laundry: 'コインランドリー', department_store: 'デパート', mall: 'ショッピングモール'};
+  hardware: 'ホームセンター', tourism: '観光施設', attraction: '観光地', museum: '博物館・資料館', sports_centre: '運動施設', community_centre: '公民館・文化施設', social_facility: '福祉施設',
+  fire_station: '消防署', public: '公共施設', zoo: '動物園', theatre: 'ホール', electronics: '家電量販店', books: '本屋', clothes: '服の店', hairdresser: '美容院・床屋', laundry: 'コインランドリー', department_store: 'デパート', mall: 'ショッピングモール'};
 function kindIc(k) { if (!k) return null; const h = KIND_IC.find(([re]) => re.test(k)); return h ? [h[2], h[1]] : null; }
 function row(i, x) {
   const ic = {gsi: ['gsi', '住所'], fav: ['fav', '★'], rec: ['rec', '🕘'], hot: ['fav', '🔥'], ll: ['gsi', '📍']}[x.src] || (x.station ? ['', '🚉'] : kindIc(x.hwy ? 'hwy' : x.kind) || ['', '施設']);
@@ -1538,6 +1546,10 @@ const CATS = [
   {w: '神社', label: '神社', ov: ['["amenity"="place_of_worship"]["religion"="shinto"]'], omt: [], r: 5000},
   {w: '寺 お寺', label: 'お寺', ov: ['["amenity"="place_of_worship"]["religion"="buddhist"]'], omt: [], r: 5000},
   {w: '学校 小学校 中学校 高校', label: '学校', ov: ['["amenity"="school"]'], omt: ['school'], r: 5000},
+  {w: '観光 観光地 観光スポット 観光施設 名所', label: '観光', ov: ['["tourism"~"^(attraction|museum|viewpoint|theme_park|zoo|aquarium|gallery)$"]'], omt: ['attraction', 'museum', 'viewpoint', 'theme_park', 'zoo', 'aquarium', 'gallery', 'tourism'], r: 15000},
+  {w: '体育館 運動場 グラウンド 球場 野球場 テニスコート 運動施設 スポーツ施設', label: '運動施設', ov: ['["leisure"~"^(sports_centre|stadium)$"]'], omt: ['sports_centre', 'stadium'], r: 10000},
+  {w: '公民館 生涯学習センター 文化会館 市民会館 ホール 集会所', label: '公民館・文化施設', ov: ['["amenity"~"^(community_centre|arts_centre|theatre)$"]'], omt: ['community_centre', 'arts_centre', 'theatre'], r: 8000},
+  {w: '博物館 美術館 資料館 ミュージアム', label: '博物館・資料館', ov: ['["tourism"~"^(museum|gallery)$"]'], omt: ['museum', 'gallery'], r: 20000},
 ].map(c => ({...c, ws: c.w.split(' ')}));
 // 「名前＋地名」を空白なしで打ったとき、頭がチェーン名・ジャンル名なら分ける（例：ローソン豊川駅前）
 const CHAINS = ['セブン-イレブン', 'セブンイレブン', 'ファミリーマート', 'ローソン', 'ミニストップ', 'デイリーヤマザキ', 'ENEOS', 'エネオス', '出光', 'コスモ', '宇佐美', 'キグナス',
@@ -1591,22 +1603,20 @@ async function nearSearch({q, alt, c, r = 15000, cat = null, signal, wide = true
   if (cat) cat.ov.forEach(f => parts.push(`nwr${f}${ar};`));
   const t0 = Date.now(), what = cat ? cat.label : q;
   let j;
-  try { j = await overpass(`[out:json][timeout:20];(${parts.join('')});out center tags 100;`, true, 22000); }
+  try { j = await overpass(`[out:json][timeout:20];(${parts.join('')});out meta bb 100;`, true, 22000); }   // bb：建物の範囲（二重登録をまとめるため）
   catch (e) { logLine(`近くのお店検索「${what}」：失敗（${ovErr}）`); throw e; }
   logLine(`近くのお店検索「${what}」${line ? 'ルート沿い' : (r / 1000).toFixed(0) + 'km'}：${(j.elements || []).length}件（${((Date.now() - t0) / 1000).toFixed(1)}秒）`);
   if (signal && signal.aborted) return [];
   const out0 = [];
-  for (const el of j.elements || []) {
-    const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
+  for (const el of mergeOsm(j.elements)) {
+    const t = el.tags || {}, lat = el.lat, lon = el.lon;
     if (lat == null || t.highway || t.route || t.boundary || t.railway === 'rail') continue;   // 道路・路線などの名前は除く
     const inCat = !!cat && cat.ov.some(f => [...f.matchAll(/\["([^"]+)"(=|~)"([^"]+)"\]/g)].every(([, k, op, v]) => op === '=' ? t[k] === v : new RegExp(v).test(t[k] || '')));
     // 駐車場：関係者専用・月極など、一般の人が止められないものは出さない
     const isPark = t.amenity === 'parking';
     if (isPark && (/^(private|no|permit|residents|delivery|agricultural|forestry|military|employees|staff)$/.test(t.access || '') || /月極|月ぎめ|契約/.test((t.name || '') + (t.operator || '')) || t.parking === 'garage_boxes')) continue;
-    let name = t['name:ja'] || t.name || t['brand:ja'] || t.brand || (isPark && (t['operator:ja'] || t.operator) ? (t['operator:ja'] || t.operator) + ' 駐車場' : '');
+    let name = shopName(t, isPark && (t['operator:ja'] || t.operator) ? (t['operator:ja'] || t.operator) + ' 駐車場' : '');
     if (!name) { if (!inCat) continue; name = cat.label; }   // 名前の無い駐車場・トイレなどは種類名で
-    const br = t['branch:ja'] || t.branch;
-    if (br && !name.includes(br)) name += ' ' + br;   // 支店名（〇〇SS・〇〇店）
     const isSt = /^(station|halt)$/.test(t.railway || '') || t.public_transport === 'station';
     if (isSt && !/駅$/.test(name) && /[\u3040-\u9fff]$/.test(name)) name += '駅';
     const kind = isSt ? '駅' : inCat ? cat.label : KIND_NAME[t.amenity || t.shop || t.tourism || t.leisure] || '';
@@ -1647,6 +1657,108 @@ function tileSearch(fqs, cat, c) {
   } catch (e) { return []; }
 }
 // ⑤ IC・JCT・SA・PA・料金所を、保存してある東海地方のデータから通信せずに探す
+// ===== オープンデータ（市や県が公開している施設データ）=====
+//   data/index.json（目録）を見て、新しい版のファイルだけ読み込み、端末に保存。座標の無いもの（愛知県のトイレなど）は住所から一度だけ位置を調べて保存
+let OD = [], odSets = [];
+function odItem(it, set, i) {
+  const [lon, lat, name, kind, kana, ex = {}] = it;
+  return {p: lon != null && lat != null ? [lon, lat] : null, name, kind, kana: kana || '', ex, set: set.id, setName: set.name, src: set.src, i};
+}
+async function odLoad() {
+  let idx = null;
+  try { idx = await (await fetch('data/index.json?t=' + Math.floor(Date.now() / 3600e3), {cache: 'no-cache'})).json(); store.set('odIdx', idx); }
+  catch (e) { idx = store.get('odIdx', null); }
+  if (!idx || !idx.sets) { odInfo('データなし'); return; }
+  const all = [], sets = [];
+  for (const st of idx.sets) {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem('car.od.' + st.id) || 'null'); } catch (e) {}
+    if (!d || d.ver !== st.ver) {
+      try {
+        const j = await (await fetch('data/' + st.file + '?v=' + encodeURIComponent(st.ver))).json();
+        d = {ver: st.ver, items: j.items || []};
+        try { localStorage.setItem('car.od.' + st.id, JSON.stringify(d)); } catch (e) {}
+        logLine(`オープンデータ：${st.name}（${d.items.length}件）を読み込み`);
+      } catch (e) { if (!d) continue; }
+    }
+    const set = {id: st.id, name: st.name, src: st.src, ver: st.ver, n: d.items.length};
+    sets.push(set);
+    d.items.forEach((it, i) => all.push(odItem(it, set, i)));
+  }
+  odSets = sets;
+  // 座標の無いもの：保存済みの位置を使う
+  const geo = store.get('odGeo', {});
+  all.forEach(x => { if (!x.p && x.ex.addr && geo[x.ex.addr]) { x.p = geo[x.ex.addr]; x.approx = true; } });
+  OD = all;
+  odInfo(); odLayer();
+  odGeocode(all.filter(x => !x.p && x.ex.addr), geo);
+}
+// 住所から位置を調べる（国土地理院の住所検索。1件ずつゆっくり、一度調べたら保存）
+async function odGeocode(list, geo) {
+  if (!list.length) return;
+  const addrs = [...new Set(list.map(x => x.ex.addr))].slice(0, 120);
+  let n = 0;
+  for (const a of addrs) {
+    if (navigating) await new Promise(r => setTimeout(r, 30000));   // 案内中はあと回し
+    try {
+      const q = a.replace(/地内$/, '').replace(/[（(].*?[）)]/g, '');
+      const j = await (await fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(q))).json();
+      if (j && j[0]) { geo[a] = j[0].geometry.coordinates.map(v => +(+v).toFixed(6)); n++; }
+    } catch (e) {}
+    await new Promise(r => setTimeout(r, 300));
+  }
+  store.set('odGeo', geo);
+  OD.forEach(x => { if (!x.p && x.ex.addr && geo[x.ex.addr]) { x.p = geo[x.ex.addr]; x.approx = true; } });
+  logLine(`オープンデータ：住所から位置を調べました（${n}/${addrs.length}件）`);
+  odInfo(); odLayer();
+}
+function odInfo(msg) {
+  const el = $('odInfo'); if (!el) return;
+  if (msg) { el.textContent = msg; return; }
+  el.innerHTML = odSets.map(st => `${esc(st.name)}：${st.n}件<small>${esc(st.src)}・版 ${esc(st.ver)}</small>`).join('<br>') || 'データなし';
+}
+// 検索：名前・読み（カナ）・ジャンル（種類）で
+function odSearch(fqs, cat, c) {
+  if (!OD.length) return [];
+  const out = [];
+  for (const x of OD) {
+    if (!x.p) continue;
+    const fn = foldQ(x.name), fk = foldQ(x.kana);
+    const byName = fqs.some(f => f && (fn.includes(f) || (fk && fk.includes(f))));
+    const byCat = !!cat && (cat.omt.includes(x.kind) || (cat.label === 'トイレ' && x.kind === 'toilets'));
+    if (!byName && !byCat) continue;
+    const y = odToX(x, byCat && !byName);
+    // 同じ施設が「観光施設」と「公共施設」の両方に載っているときは、情報の多い方を1つだけ
+    const fy = foldQ(y.name), k = out.findIndex(o => hav(o.p, y.p) < 300 && (o.kind === y.kind || o.kind === 'tourism' || y.kind === 'tourism') && (foldQ(o.name) === fy || foldQ(o.name).includes(fy) || fy.includes(foldQ(o.name))));
+    if (k < 0) out.push(y);
+    else if (Object.keys(y.od.ex).length > Object.keys(out[k].od.ex).length) out[k] = y;
+  }
+  return out.sort((a, b) => hav(c, a.p) - hav(c, b.p)).slice(0, 15);
+}
+function odToX(x, byCat) {
+  return {p: x.p, name: x.name, kind: x.kind, src: 'poi', od: x, cat: !!byCat, addr: x.ex.addr || '',
+    sub: [KIND_NAME[x.kind] || '', x.setName + 'のデータ'].filter(Boolean).join('・')};
+}
+// 地図：トイレ（設定で「トイレ」を目立たせる ON のとき）を表示。押すとそのまま施設の画面
+function odGeo() {
+  return {type: 'FeatureCollection', features: OD.filter(x => x.p && x.kind === 'toilets').map(x => ({type: 'Feature', properties: {name: x.name, kind: x.kind, odi: OD.indexOf(x)}, geometry: {type: 'Point', coordinates: x.p}}))};
+}
+function odLayer() {
+  try {
+    if (!map.getStyle() || usingBackup) return;
+    if (!map.getSource('od')) map.addSource('od', {type: 'geojson', data: odGeo()});
+    else map.getSource('od').setData(odGeo());
+    const d = HLDEF.find(h => h.k === 'wc');
+    if (!map.getLayer('od-pts')) map.addLayer({id: 'od-pts', type: 'symbol', source: 'od', minzoom: d.z,
+      layout: {'icon-image': 'hl-ic-wc', 'icon-size': hlIconSize(d), 'icon-allow-overlap': true, 'text-field': ['step', ['zoom'], '', d.tz, ['get', 'name']],
+        'text-font': ['Noto Sans Bold'], 'text-size': hlTextSize(d), 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8},
+      paint: {'text-color': dark ? d.night : d.day, 'text-halo-color': dark ? '#0f172a' : '#ffffff', 'text-halo-width': 1.8}}, map.getLayer('route-casing') ? 'route-casing' : undefined);
+    map.setLayoutProperty('od-pts', 'visibility', hlOn.wc ? 'visible' : 'none');
+    map.setLayoutProperty('od-pts', 'icon-size', hlIconSize(d)); map.setLayoutProperty('od-pts', 'text-size', hlTextSize(d));
+    map.setPaintProperty('od-pts', 'text-color', dark ? d.night : d.day); map.setPaintProperty('od-pts', 'text-halo-color', dark ? '#0f172a' : '#ffffff');
+  } catch (e) {}
+}
+setTimeout(() => odLoad().catch(() => {}), 2500);
 function regSearch(q, c) {
   try {
     if (!reg || !reg.e) return [];
@@ -1681,7 +1793,7 @@ async function suggest(q0) {
     : ns ? {name: expand(ns.head), alt: ns.head, area: ns.rest} : null;
   const fqs = [...new Set([foldQ(q), foldQ(normQ(q0)), split && foldQ(split.name), split && foldQ(split.alt)])].filter(Boolean), fq0s = fqs.map(f => f.replace(/駅$/, ''));
   let gsi = [], poi = [], near = [], areaNear = [], pending = 0, areaName = '';
-  const tiles = tileSearch(fqs, cat, c), hwy = regSearch(normQ(q0), c);   // 通信なしで、すぐ出せるもの
+  const tiles = tileSearch(fqs, cat, c), hwy = regSearch(normQ(q0), c), odr = odSearch(fqs, cat, c);   // 通信なしで、すぐ出せるもの（オープンデータを含む）
   // ① 近くのお店（名前・ブランド・ジャンル）を OpenStreetMap から直接探す：Photon は有名な所が優先されて、近くのチェーン店が出にくいため
   const nearOn = (q.length >= 2 && q.length <= 20 && !/丁目|番地|[都道府県]$|^\d|[市区町村]$/.test(q) && !/[0-9]{3,}/.test(q)) || !!cat;
   const render = () => {
@@ -1707,7 +1819,7 @@ async function suggest(q0) {
       if (x.kind && y.kind && x.kind !== y.kind && !(x.station && y.station)) return false;
       return (fx === fy && d < 150) || (d < 50 && (fx.includes(fy) || fy.includes(fx))); };
     const addAll = list => list.forEach(x => { if (!merged.some(y => dup(x, y))) merged.push(x); });
-    addAll(areaNear); addAll(near); addAll(hwy); addAll(tiles); addAll(poi);   // 先に入れたもの（支店名つき）を優先
+    addAll(areaNear); addAll(odr); addAll(near); addAll(hwy); addAll(tiles); addAll(poi);   // オープンデータ（市・県の公式）を優先   // 先に入れたもの（支店名つき）を優先
     const all = [...gsi, ...merged.filter(x => !gsi.some(g => hav(g.p, x.p) < 60))].filter(x => !local.some(l => hav(l.p, x.p) < 60));
     const api = all.map(x => [score(x), x]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
     const destF = atDest.filter(x => !local.some(l => hav(l.p, x.p) < 60));
@@ -1798,6 +1910,54 @@ async function suggest(q0) {
     if (await addBranches(poi.filter(x => x.isPoi))) render();
   }));
 }
+// 店名を組み立てる：name（無ければ brand）＋ 支店名（branch:ja / branch）
+//   name に支店名だけ（例：豊川諏訪3丁目店）で、チェーン名が brand にあるときは、チェーン名を前に付ける
+function shopName(t, fb = '') {
+  let name = t['name:ja'] || t.name || '';
+  const brand = t['brand:ja'] || t.brand || '', br = t['branch:ja'] || t.branch || '';
+  if (name && brand && !foldQ(name).includes(foldQ(brand)) && !foldQ(brand).includes(foldQ(name)) && /(店|支店|号店|営業所|SS|TS|ＳＳ)$/i.test(name)) name = brand + ' ' + name;
+  name = name || brand || fb;
+  if (br && name && !foldQ(name).includes(foldQ(br))) name += ' ' + br;   // 支店名（〇〇SS・〇〇店）
+  return name;
+}
+// ===== 同じ店の「建物」と「点」の二重登録を1つにまとめる =====
+//   同じチェーン（brand:wikidata、無ければブランド名・店名）で、点が建物の範囲内（約5mの余裕）か、点どうしが25m以内なら同じ店
+//   ただし支店名が両方にあって違えば別の店。まとめるときは、詳しい方の店名・新しい方の営業時間を使い、足りない情報は補う。位置は点の方
+function mergeOsm(els) {
+  const list = [];
+  for (const el of els || []) {
+    const t = el.tags || {};
+    let lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon, bb = null;
+    if (el.bounds) { bb = el.bounds; if (lat == null) { lat = (bb.minlat + bb.maxlat) / 2; lon = (bb.minlon + bb.maxlon) / 2; } }
+    if (lat == null) continue;
+    list.push({type: el.type, id: el.id, lat, lon, bb, node: el.type === 'node', ts: el.timestamp || '', tags: {...t}});
+  }
+  const key = t => t['brand:wikidata'] || foldQ(t['brand:ja'] || t.brand || t['name:ja'] || t.name || '');
+  const brOf = t => foldQ(t['branch:ja'] || t.branch || '');
+  const inBB = (e, bb) => bb && e.lat >= bb.minlat - .00005 && e.lat <= bb.maxlat + .00005 && e.lon >= bb.minlon - .00006 && e.lon <= bb.maxlon + .00006;
+  const same = (a, b) => {
+    const ka = key(a.tags), kb = key(b.tags);
+    if (!ka || !kb || ka !== kb) return false;
+    const ba = brOf(a.tags), bbr = brOf(b.tags);
+    if (ba && bbr && ba !== bbr) return false;
+    if (inBB(a, b.bb) || inBB(b, a.bb)) return true;
+    return hav([a.lon, a.lat], [b.lon, b.lat]) < 25;
+  };
+  const out = [];
+  for (const e of list) {
+    const m = out.find(o => same(o, e));
+    if (!m) { out.push(e); continue; }
+    const newer = (e.ts || '') > (m.ts || '');
+    // 店名：支店名つき・長くて詳しい方
+    if (shopName(e.tags).length > shopName(m.tags).length) ['name', 'name:ja', 'branch', 'branch:ja', 'brand', 'brand:ja'].forEach(k => { if (e.tags[k]) m.tags[k] = e.tags[k]; });
+    // そのほか：無い情報は補う。営業時間は新しい方
+    for (const [k, v] of Object.entries(e.tags)) { if (!(k in m.tags)) m.tags[k] = v; else if (k === 'opening_hours' && newer) m.tags[k] = v; }
+    if (e.node && !m.node) { m.lat = e.lat; m.lon = e.lon; m.node = true; m.type = e.type; m.id = e.id; }   // 位置は点（店先・入口）
+    if (e.bb && !m.bb) m.bb = e.bb;
+    m.ts = newer ? e.ts : m.ts; m.merged = true;
+  }
+  return out;
+}
 async function addBranches(list) {
   const by = {node: [], way: []};
   list.forEach(x => x.osm && by[x.osm.type] && by[x.osm.type].push(x.osm.id));
@@ -1807,7 +1967,9 @@ async function addBranches(list) {
       const j = await (await fetch(`https://api.openstreetmap.org/api/0.6/${k}s.json?${k}s=${v.slice(0, 30).join(',')}`)).json();
       for (const el of j.elements || []) {
         const x = list.find(y => y.osm.id === el.id && y.osm.type === el.type), t = el.tags || {};
-        if (x && t.branch && !x.name.includes(t.branch)) { x.name = (t.name || x.name) + ' ' + t.branch; changed = true; }
+        if (!x) continue;
+        const nn = shopName(t, x.name);   // branch:ja だけの店、name が支店名だけの店にも対応
+        if (nn && nn !== x.name && nn.length > x.name.length) { x.name = nn; changed = true; }
       }
     } catch (e) {}
   }));
@@ -1996,7 +2158,7 @@ let lpAt = 0, tapPoi = store.get('tapPoi', true);
 function poiAt(xy, rad) {
   try {
     const r = $('map').getBoundingClientRect(), x = xy[0] - r.left, y = xy[1] - r.top;
-    const layers = (map.getStyle().layers || []).filter(l => l['source-layer'] === 'poi' && l.type === 'symbol').map(l => l.id);
+    const layers = (map.getStyle().layers || []).filter(l => (l['source-layer'] === 'poi' && l.type === 'symbol') || l.id === 'od-pts').map(l => l.id);
     if (!layers.length) return null;
     const fs = map.queryRenderedFeatures([[x - rad, y - rad], [x + rad, y + rad]], {layers});
     let best = null;
@@ -2004,7 +2166,7 @@ function poiAt(xy, rad) {
       const pr = f.properties || {}, nm = pr['name:ja'] || pr.name;
       if (!nm || !f.geometry || f.geometry.type !== 'Point') continue;
       const pt = map.project(f.geometry.coordinates), d = Math.hypot(pt.x - x, pt.y - y);
-      if (!best || d < best.d) best = {d, name: nm, kind: pr.subclass || pr.class, p: f.geometry.coordinates.map(v => +v.toFixed(6))};
+      if (!best || d < best.d - (pr.odi != null ? 6 : 0)) best = {d, name: nm, kind: pr.subclass || pr.class || pr.kind, odi: pr.odi, p: f.geometry.coordinates.map(v => +v.toFixed(6))};
     }
     return best;
   } catch (e) { return null; }
@@ -2049,28 +2211,43 @@ function renderPlaceHead(x) {
   const parts = [kn && esc(kn), op === true ? '<span class="op">営業中</span>' : op === false ? '<span class="cl">営業時間外</span>' : '', oh && `<span class="oh">${esc(oh)}</span>`].filter(Boolean);
   $('plInfo').innerHTML = parts.join('・');
   $('plInfo').classList.toggle('hide', !parts.length);
+  // オープンデータの施設：利用時間・料金・バリアフリー・設置場所・出典
+  const od = x.od, more = [];
+  if (od) {
+    const e = od.ex;
+    if (e.oh) more.push('<b>利用時間</b> ' + esc(e.oh));
+    if (e.ohn) more.push(esc(e.ohn.length > 90 ? e.ohn.slice(0, 90) + '…' : e.ohn));
+    if (e.fee) more.push('<b>料金</b> ' + esc(e.fee));
+    if (e.pos) more.push('<b>場所</b> ' + esc(e.pos));
+    if (e.park) more.push('<b>駐車場</b> ' + esc(e.park));
+    if (e.bf) more.push('♿ バリアフリートイレあり');
+    if (e.desc) more.push(esc(e.desc.length > 90 ? e.desc.slice(0, 90) + '…' : e.desc));
+    if (od.approx) more.push('※ 位置は住所からのおおよそです');
+    more.push(`<span class="src">出典：${esc(od.src)}</span>`);
+  }
+  $('plMore').innerHTML = more.join('<br>');
+  $('plMore').classList.toggle('hide', !more.length);
 }
 // 施設を開く：まず地図の名前ですぐ出し、近く（約40m）を OpenStreetMap に聞いて支店名・営業時間を足す
 async function openPoi(poi) {
+  if (poi.odi != null && OD[poi.odi]) { const x = {...odToX(OD[poi.odi]), poiTap: true}; if (pickFrom) { pickMode(false); setOrigin(x); planRoute(dest); return; } showPlace(x); return; }   // オープンデータの施設はそのまま
   const x = {name: poi.name, p: poi.p, kind: poi.kind, sub: '', poiTap: true, src: 'poi'};
   if (pickFrom) { pickMode(false); setOrigin(x); planRoute(dest); return; }
   showPlace(x);
   logLine('施設を開く：' + poi.name);
   try {
-    const j = await overpass(`[out:json][timeout:10];nwr(around:45,${poi.p[1].toFixed(6)},${poi.p[0].toFixed(6)})[name];out center tags 30;`, true, 10000);
+    const j = await overpass(`[out:json][timeout:10];nwr(around:45,${poi.p[1].toFixed(6)},${poi.p[0].toFixed(6)})[~"^(name|brand)$"~"."];out meta bb 30;`, true, 10000);
     const fn = foldQ(poi.name);
     let best = null;
-    for (const el of j.elements || []) {
-      const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if (lat == null) continue;
+    for (const el of mergeOsm(j.elements)) {   // 建物と点に分かれて登録されている店は、1つにまとめてから選ぶ
+      const t = el.tags || {}, lat = el.lat, lon = el.lon;
       const nm = t['name:ja'] || t.name || '', ok = [nm, t.name, t.brand, t['brand:ja']].some(v => v && (foldQ(v) === fn || foldQ(v).startsWith(fn) || fn.startsWith(foldQ(v))));
       if (!ok) continue;
       const d = hav(poi.p, [lon, lat]); if (!best || d < best.d) best = {d, t};
     }
     if (!best || place !== x) return;
-    const t = best.t, br = t['branch:ja'] || t.branch;
-    let name = t['name:ja'] || t.name || x.name;
-    if (br && !name.includes(br)) name += ' ' + br;
-    x.name = name; x.oh = t.opening_hours || ''; x.kind = x.kind || t.amenity || t.shop || t.tourism || t.leisure;
+    const t = best.t;
+    x.name = shopName(t, x.name); x.oh = t.opening_hours || ''; x.kind = x.kind || t.amenity || t.shop || t.tourism || t.leisure;
     renderPlaceHead(x);
   } catch (e) {}
 }
@@ -2135,7 +2312,7 @@ function showPlace(x) {
   // 住所（施設のときも今まで通り出す）。住所そのものの候補では出さない
   $('plAddr').textContent = x.addr || '';
   if (!x.addr && x.src !== 'gsi' && !x.isAddr) whereIs(x.p).then(a => { if (a && place === x) { x.addr = a; if (a !== x.name) $('plAddr').textContent = a; } });
-  $('plSub').textContent = [x.poiTap ? '' : x.sub, me ? '現在地から ' + fmtDist(hav(me, x.p)) : ''].filter(Boolean).join('・');
+  $('plSub').textContent = [x.poiTap || x.od ? '' : x.sub, me ? '現在地から ' + fmtDist(hav(me, x.p)) : ''].filter(Boolean).join('・');
   $('plFav').textContent = isFav(x) ? '★' : '☆';
   renderHomeBtns();
   openSheet('placeSheet');
@@ -2374,9 +2551,8 @@ function poiParse(k, j) {
   for (const el of j.elements || []) {
     const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
     if (lat == null) continue;
-    let name = t['name:ja'] || t.name || t.brand || t.operator || '';
+    let name = shopName(t, t.operator || '');
     if (k === 'michi') { if (!/^道の駅/.test(name) || /駐車場|トイレ|入口|出口|案内/.test(name)) continue; }
-    if (t.branch && !name.includes(t.branch)) name += ' ' + t.branch;
     if (!name) name = POI[k].label;
     const p = [+lon.toFixed(6), +lat.toFixed(6)];
     if (out.some(x => x.name === name && hav(x.p, p) < 400)) continue;   // 同じ施設の重なり
