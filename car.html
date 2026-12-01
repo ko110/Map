@@ -578,12 +578,12 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="sh">音声</div>
   <div class="seg wide" id="sSound"><button data-v="voice">音声</button><button data-v="chime">チャイム</button><button data-v="off">オフ</button></div>
   <div class="srow"><span>音量 <b id="sVolVal"></b></span><div class="seg" id="sVolP"><button data-v="小">小</button><button data-v="中">中</button><button data-v="大">大</button></div></div>
-  <input id="sVolRange" type="range" min="10" max="400" step="5" style="width:100%;accent-color:var(--blue)">
+  <input id="sVolRange" type="range" min="10" max="250" step="5" style="width:100%;accent-color:var(--blue)">
   <div class="srow"><span>マナーモードでも鳴らす<small>ONにすると、YouTube などの音楽は止まります</small></span><label class="tg"><input type="checkbox" id="sSilent"><i></i></label></div>
   <div class="srow"><span>休憩のお知らせ<small>案内を始めてから1時間ごと</small></span><div class="seg" id="sRest"><button data-v="1">1時間</button><button data-v="0">オフ</button></div></div>
   <div class="srow"><span>交差点の自動拡大<small>一般道で曲がる交差点に近づいたとき</small></span><div class="seg" id="sTZ"><button data-v="0">オフ</button><button data-v="0.5">弱め</button><button data-v="0.8">標準</button></div></div>
   <div class="srow"><span>緑の帯の文字</span><div class="seg" id="sBan"><button data-v="s">小</button><button data-v="m">中</button><button data-v="l">大</button></div></div>
-  <div class="srow"><span>信号・止まれ<small>一般道で 200m 手前から小さく表示（地図データに登録がある所だけ）。音は「止まれ」だけ</small></span><div class="seg" id="sSig"><button data-v="0">オフ</button><button data-v="1">表示</button><button data-v="2">表示＋音</button></div></div>
+  <div class="srow"><span>止まれ<small>一般道で 200m 手前から小さく表示（地図データに登録がある所だけ）</small></span><div class="seg" id="sSig"><button data-v="0">オフ</button><button data-v="1">表示</button><button data-v="2">表示＋音</button></div></div>
   <div class="srow"><span>オービス検知（固定式）<small>地図データに登録がある所だけ・参考程度</small></span><label class="tg"><input type="checkbox" id="sOrbis"><i></i></label></div>
   <div class="srow"><span>車種区分<small>ETC概算料金の計算に使います</small></span><div class="seg" id="sClass"><button data-v="kei">軽自動車</button><button data-v="std">普通車</button></div></div>
   </div>
@@ -659,7 +659,7 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div id="volRow">
     <div class="vhead">音量 <b id="volVal">100%</b></div>
     <div class="vrow"><button data-vol="小">小</button><button data-vol="中">中</button><button data-vol="大">大</button></div>
-    <input id="volRange" type="range" min="10" max="400" step="5" value="100">
+    <input id="volRange" type="range" min="10" max="250" step="5" value="100">
   </div>
   <label class="silentRow"><input type="checkbox" id="silentChk"> マナーモードでも鳴らす<small>ONにすると、YouTube などの音楽は止まります</small></label>
   <button id="logBtn" class="logb">案内の記録を見る</button>
@@ -695,8 +695,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 {
 // このスマホで初めて開いたか（何か保存してあれば「使ったことがある」）。ほかの処理が保存する前に調べる
 const HAD_DATA = (() => { try { return Object.keys(localStorage).some(k => k.startsWith('car.')); } catch (e) { return true; } })();
-const APP_VER = 79;
-const APP_NEWS = ['音量を最大 400% まで上げられるようにしました（大きくするほど音が割れやすくなります）', '車のアイコンの色を「黒」にすると真っ黒に見えていたのを直しました'];
+const APP_VER = 80;
+const APP_NEWS = ['音量の最大を 250% に戻しました', '「信号」の表示をやめて、「止まれ」だけ表示するようにしました（設定 → 案内 →「止まれ」）'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -3271,19 +3271,20 @@ async function enrichSignals(rt) {
     n++;
     const line = pts.slice(k, k + 81).map(p => p[1].toFixed(5) + ',' + p[0].toFixed(5)).join(',');
     try {
-      const j = await overpass(`[out:json][timeout:25];node["highway"~"^(traffic_signals|stop)$"](around:20,${line});out tags;`);
+      const j = await overpass(`[out:json][timeout:25];node["highway"="stop"](around:20,${line});out tags;`);
       j.elements.forEach(el => out.set(el.id, el)); ok++;
     } catch (e) {}
     if (route !== rt && !routes.includes(rt)) return;
   }
   const sig = [];
   for (const el of out.values()) {
-    const stop = el.tags.highway === 'stop', s2 = snapOn(rt, [el.lon, el.lat]);
+    if (el.tags.highway !== 'stop') continue;   // 信号は表示しない（止まれだけ）
+    const stop = true, s2 = snapOn(rt, [el.lon, el.lat]);
     if (s2.dist > (stop ? 8 : 15)) continue;          // 止まれは、ルートの線の上にあるものだけ（横の道のものは除く）
     if (!sig.some(x => x.stop === stop && Math.abs(x.at - s2.along) < (stop ? 30 : 60))) sig.push({at: s2.along, stop});
   }
   rt.sig = sig.sort((a, b) => a.at - b.at);
-  logLine(`信号・止まれ：${ok}/${n}区間 成功・信号 ${rt.sig.filter(x => !x.stop).length}・止まれ ${rt.sig.filter(x => x.stop).length}` + (ok < n ? '（失敗：' + ovErr + '）' : ''));
+  logLine(`止まれ：${ok}/${n}区間 成功・${rt.sig.length}か所` + (ok < n ? '（失敗：' + ovErr + '）' : ''));
 }
 async function enrichHighway(rt) {
   // 高速の区間（曲がる地点の間で hw のもの）の点を間引いて、線の周りを検索
@@ -3497,7 +3498,7 @@ const buffers = {};          // 名前 → AudioBuffer（無いファイルは n
 const hasFiles = () => Object.values(buffers).some(Boolean);
 let loading = null, playEnd = 0, silentPlay = !!store.get('silentPlay', false);
 // 音量：すべての音をここに通す（1 = そのまま。1より大きいと増幅。割れないように最後にリミッター）
-let vol = +store.get('vol', 1); if (!(vol > 0)) vol = 1;
+let vol = +store.get('vol', 1); if (!(vol > 0)) vol = 1; vol = Math.min(2.5, vol);
 let master = null;
 function outNode() {
   if (!master) {
@@ -3509,7 +3510,7 @@ function outNode() {
   return master;
 }
 function setVol(v) {
-  vol = Math.max(.1, Math.min(4, v)); store.set('vol', vol);
+  vol = Math.max(.1, Math.min(2.5, v)); store.set('vol', vol);
   if (master) master.gain.setValueAtTime(vol, actx.currentTime);
   renderVolPanel();
 }
@@ -3981,7 +3982,7 @@ function onMove() {
 
   // 信号・止まれ：一般道で 200m 手前から表示。止まれは 100m 手前で軽い音
   if (sigMode && route.sig && !onHwNow) {
-    const sg = route.sig.find(x => x.at > s.along + 5 && x.at - s.along <= 200);
+    const sg = route.sig.find(x => x.stop && x.at > s.along + 5 && x.at - s.along <= 200);
     if (sg) {
       const dd = sg.at - s.along;
       $('sigPill').className = sg.stop ? 'stop' : '';
