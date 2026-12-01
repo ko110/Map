@@ -281,7 +281,13 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 .seg button{min-width:54px;height:34px;border-radius:9px;color:var(--ink);font-weight:800;font-size:14px;flex:1}
 .seg button.on{background:var(--blue);color:#fff}
 .seg.wide{width:100%}
-#setPanel .setc{overflow-x:hidden}
+#setPanel .setc{overflow-x:hidden;height:min(600px,calc(100dvh - 32px))}
+#sTabs{position:sticky;top:-14px;z-index:2;margin:0 0 6px;box-shadow:0 6px 10px -6px rgba(0,0,0,.35)}
+#sTabs button{font-size:14px}
+.stab{display:none}.stab.on{display:block}
+.hlsz{display:flex;justify-content:flex-end;margin:-4px 0 8px}
+.hlic{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;margin-right:8px;font-style:normal;font-size:13px;font-weight:900;color:#fff;vertical-align:middle;border:2px solid #fff}
+.hlsz .seg button{min-width:0;padding:0 14px;font-size:13px;height:32px;white-space:nowrap}
 #setPanel .srow>span{flex:1;min-width:0}
 #setPanel .srow>.seg{flex:none;max-width:64%}
 #setPanel .srow>.seg button{min-width:0;padding:0 9px;white-space:nowrap;font-size:13px}
@@ -518,18 +524,33 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 </div>
 <div id="setPanel" class="hide"><div class="setc">
   <div class="seth"><b>設定</b><button id="setClose" aria-label="閉じる">✕</button></div>
+  <div class="seg wide stabs" id="sTabs"><button data-t="map">地図</button><button data-t="guide">案内</button><button data-t="look">表示</button><button data-t="data">データ</button></div>
+  <div class="stab" data-tab="map">
+  <div class="srow"><span>画面<small id="sModeNote"></small></span><div class="seg" id="sMode"><button data-v="day">昼</button><button data-v="night">夜</button><button data-v="auto">自動</button></div></div>
   <div class="srow"><span>3D傾き<small>ON：普段は浅く、分岐の図のときだけ深く</small></span><label class="tg"><input type="checkbox" id="sTilt"><i></i></label></div>
   <div class="srow"><span>地図の向き</span><div class="seg" id="sNorth"><button data-v="head">進行方向</button><button data-v="north">北が上</button></div></div>
-  <div class="srow"><span>車種区分<small>ETC概算料金の計算に使います</small></span><div class="seg" id="sClass"><button data-v="kei">軽自動車</button><button data-v="std">普通車</button></div></div>
+  <div class="sh">地図で目立たせる施設<small class="snote">ON にした種類は、地図上で色付きのマークにします（ある程度拡大したとき）。大きさは種類ごとに選べます。OFF のときは普通の小さいマーク。たくさん ON にすると重なりやすくなります</small></div>
+  <div id="hlRows"></div>
+  <div class="sh">その他</div>
   <div class="srow"><span>GPS の精度を表示<small>現在地ボタンの角に「±○m」</small></span><label class="tg"><input type="checkbox" id="sAcc"><i></i></label></div>
   <div class="srow"><span>画面を暗くしない<small>案内していないときも（バッテリーは減りやすくなります）</small></span><label class="tg"><input type="checkbox" id="sAwake"><i></i></label></div>
-  <div class="srow"><span>画面<small id="sModeNote"></small></span><div class="seg" id="sMode"><button data-v="day">昼</button><button data-v="night">夜</button><button data-v="auto">自動</button></div></div>
-  <div class="srow"><span>緑の帯の文字</span><div class="seg" id="sBan"><button data-v="s">小</button><button data-v="m">中</button><button data-v="l">大</button></div></div>
+  <div class="srow"><span>今いる住所を表示<small>市区町村・町名を小さく表示</small></span><label class="tg"><input type="checkbox" id="sAddr"><i></i></label></div>
+  <div class="srow"><span>走った軌跡<small>実際に走った道を紫の点線で地図に残す（試走は記録しない）</small></span><label class="tg"><input type="checkbox" id="sTrail"><i></i></label></div>
+  </div>
+  <div class="stab" data-tab="guide">
+  <div class="sh">音声</div>
+  <div class="seg wide" id="sSound"><button data-v="voice">音声</button><button data-v="chime">チャイム</button><button data-v="off">オフ</button></div>
+  <div class="srow"><span>音量 <b id="sVolVal"></b></span><div class="seg" id="sVolP"><button data-v="小">小</button><button data-v="中">中</button><button data-v="大">大</button></div></div>
+  <input id="sVolRange" type="range" min="10" max="250" step="5" style="width:100%;accent-color:var(--blue)">
+  <div class="srow"><span>マナーモードでも鳴らす<small>ONにすると、YouTube などの音楽は止まります</small></span><label class="tg"><input type="checkbox" id="sSilent"><i></i></label></div>
+  <div class="srow"><span>休憩のお知らせ<small>案内を始めてから1時間ごと</small></span><div class="seg" id="sRest"><button data-v="1">1時間</button><button data-v="0">オフ</button></div></div>
   <div class="srow"><span>交差点の自動拡大<small>一般道で曲がる交差点に近づいたとき</small></span><div class="seg" id="sTZ"><button data-v="0">オフ</button><button data-v="0.5">弱め</button><button data-v="0.8">標準</button></div></div>
-  <div class="sh">地図で目立たせる施設<small class="snote">ON にした種類は、地図上で色付きの大きいマークにします（ある程度拡大したとき）。OFF のときは普通の小さいマーク</small></div>
-  <div class="srow"><span>🏪 コンビニ</span><label class="tg"><input type="checkbox" id="hl_cvs"><i></i></label></div>
-  <div class="srow"><span>⛽ ガソリンスタンド</span><label class="tg"><input type="checkbox" id="hl_fuel"><i></i></label></div>
-  <div class="srow"><span>道 道の駅</span><label class="tg"><input type="checkbox" id="hl_michi"><i></i></label></div>
+  <div class="srow"><span>緑の帯の文字</span><div class="seg" id="sBan"><button data-v="s">小</button><button data-v="m">中</button><button data-v="l">大</button></div></div>
+  <div class="srow"><span>信号・止まれ<small>一般道で 200m 手前から小さく表示（地図データに登録がある所だけ）。音は「止まれ」だけ</small></span><div class="seg" id="sSig"><button data-v="0">オフ</button><button data-v="1">表示</button><button data-v="2">表示＋音</button></div></div>
+  <div class="srow"><span>オービス検知（固定式）<small>地図データに登録がある所だけ・参考程度</small></span><label class="tg"><input type="checkbox" id="sOrbis"><i></i></label></div>
+  <div class="srow"><span>車種区分<small>ETC概算料金の計算に使います</small></span><div class="seg" id="sClass"><button data-v="kei">軽自動車</button><button data-v="std">普通車</button></div></div>
+  </div>
+  <div class="stab" data-tab="look">
   <div class="sh">車のアイコン</div>
   <div class="icons" id="sIcon"></div>
   <div class="sh">アイコンの色</div>
@@ -538,17 +559,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <div class="seg wide" id="sG"><button data-v="off">OFF</button><button data-v="sensor">センサー</button><button data-v="gps">GPS</button></div>
   <small class="snote" id="sGnote"></small>
   <button class="btn sec zero hide" id="gZero">ゼロ合わせ（停車中にホルダーに固定して押す）</button>
-  <div class="sh">音声</div>
-  <div class="seg wide" id="sSound"><button data-v="voice">音声</button><button data-v="chime">チャイム</button><button data-v="off">オフ</button></div>
-  <div class="srow"><span>音量 <b id="sVolVal"></b></span><div class="seg" id="sVolP"><button data-v="小">小</button><button data-v="中">中</button><button data-v="大">大</button></div></div>
-  <input id="sVolRange" type="range" min="10" max="250" step="5" style="width:100%;accent-color:var(--blue)">
-  <div class="srow"><span>マナーモードでも鳴らす<small>ONにすると、YouTube などの音楽は止まります</small></span><label class="tg"><input type="checkbox" id="sSilent"><i></i></label></div>
-  <div class="srow"><span>休憩のお知らせ<small>案内を始めてから1時間ごと</small></span><div class="seg" id="sRest"><button data-v="1">1時間</button><button data-v="0">オフ</button></div></div>
-  <div class="srow"><span>信号・止まれ<small>一般道で 200m 手前から小さく表示（地図データに登録がある所だけ）。音は「止まれ」だけ</small></span><div class="seg" id="sSig"><button data-v="0">オフ</button><button data-v="1">表示</button><button data-v="2">表示＋音</button></div></div>
-  <div class="srow"><span>今いる住所を表示<small>市区町村・町名を小さく表示</small></span><label class="tg"><input type="checkbox" id="sAddr"><i></i></label></div>
-  <div class="srow"><span>ルート周辺の地図を先に保存<small>電波が弱い所でも地図が白くならないように（1回 数MB〜十数MB）</small></span><label class="tg"><input type="checkbox" id="sPre"><i></i></label></div>
-  <div class="srow"><span>走った軌跡<small>実際に走った道を紫の点線で地図に残す（試走は記録しない）</small></span><label class="tg"><input type="checkbox" id="sTrail"><i></i></label></div>
-  <div class="srow"><span>オービス検知（固定式）<small>地図データに登録がある所だけ・参考程度</small></span><label class="tg"><input type="checkbox" id="sOrbis"><i></i></label></div>
+  </div>
+  <div class="stab" data-tab="data">
   <div class="sh">東海地方のデータ<small class="snote">SA・PA・料金所・IC/JCT名・オービスを先にまとめて保存（月1回自動更新）。この範囲のルートは初回からすぐ一覧に出ます</small></div>
   <div class="srow"><span id="regInfo">未取得</span><button class="btn sec" id="regBtn" style="flex:none;height:36px;padding:0 14px">今すぐ取得</button></div>
   <div class="sh">バックアップ<small class="snote">お気に入り・履歴・自宅・設定などを文字にしてコピーし、あとで貼り付けて戻せます</small></div>
@@ -561,10 +573,12 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
     <button class="btn sec" data-del="trail">走った軌跡</button><button class="btn sec" data-del="tiles">保存した地図</button>
     <button class="btn sec warnb" data-del="all">設定も含めてすべて初期化</button>
   </div>
+  <div class="srow"><span>ルート周辺の地図を先に保存<small>電波が弱い所でも地図が白くならないように（1回 数MB〜十数MB）</small></span><label class="tg"><input type="checkbox" id="sPre"><i></i></label></div>
   <div class="sh">試す</div>
   <button class="btn sec" id="sDemo" style="width:100%;height:42px">割り込みテスト（分岐の画面と音声を順番に再生）</button>
   <div class="sh">この版について</div>
   <button class="btn sec" id="sNews" style="width:100%;height:42px">カーナビ v<span id="sVer"></span> の変更点を見る</button>
+  </div>
   <div id="setMore">▼ 下にスクロールできます</div>
 </div></div>
 <div id="gBox" class="hide"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" class="g0"/><circle cx="50" cy="50" r="30.7" class="g1"/><circle cx="50" cy="50" r="15.3" class="g1"/><path d="M50 4v92M4 50h92" class="g1"/><circle id="gDot" cx="50" cy="50" r="7"/></svg><b id="gVal">0.00</b></div>
@@ -620,8 +634,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
-const APP_VER = 66;
-const APP_NEWS = ['地図の上の「コンビニ／ガソリン／道の駅」ボタンをやめて、設定の「地図で目立たせる施設」に移動', '設定で ON にした種類（コンビニ・ガソリンスタンド・道の駅）を、地図上で色付きの大きいマークに（はじめはコンビニだけ ON）', 'ガソリン・コンビニなどを探すときは、検索欄に「ガソリン」などと打つと近い順（ルート表示中はルート沿い）に出ます'];
+const APP_VER = 67;
+const APP_NEWS = ['設定をタブで分けました（地図／案内／表示／データ）。最後に開いたタブを覚えます', '地図で目立たせる施設を追加：駐車場・トイレ・病院・飲食店・カフェ・ドラッグストア・スーパー・銀行ATM・ホテル・EV充電・温泉（はじめは OFF、コンビニだけ ON）', '目立たせるマークの大きさを種類ごとに「小・標準・大」で選べるように'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -823,12 +837,29 @@ function styleRule(ly, P, paint, layout, zoom, getLayout) {
   }
 }
 // ===== 施設を目立たせる（地図データにもともと入っている施設情報を使う。通信は増えない）。設定で種類ごとに ON/OFF =====
+const SUB = (...v) => ['in', ['get', 'subclass'], ['literal', v]];
 const HLDEF = [
-  {k: 'cvs', f: ['==', ['get', 'subclass'], 'convenience'], ic: '🏪', bg: '#2563eb', day: '#1d4ed8', night: '#93c5fd', z: 13, tz: 15},
-  {k: 'fuel', f: ['==', ['get', 'class'], 'fuel'], ic: '⛽', bg: '#dc2626', day: '#b91c1c', night: '#fca5a5', z: 12, tz: 14},
-  {k: 'michi', f: ['in', '道の駅', ['coalesce', ['get', 'name:ja'], ['get', 'name'], '']], ic: '道', bg: '#15803d', day: '#166534', night: '#86efac', z: 9, tz: 11, txt: true},
+  {k: 'cvs', name: 'コンビニ', f: SUB('convenience'), ic: '🏪', bg: '#2563eb', day: '#1d4ed8', night: '#93c5fd', z: 13, tz: 15},
+  {k: 'fuel', name: 'ガソリンスタンド', f: ['==', ['get', 'class'], 'fuel'], ic: '⛽', bg: '#dc2626', day: '#b91c1c', night: '#fca5a5', z: 12, tz: 14},
+  {k: 'michi', name: '道の駅', f: ['in', '道の駅', ['coalesce', ['get', 'name:ja'], ['get', 'name'], '']], ic: '道', bg: '#15803d', day: '#166534', night: '#86efac', z: 9, tz: 11, txt: true},
+  {k: 'park', name: '駐車場', f: SUB('parking'), ic: 'P', bg: '#1d4ed8', day: '#1e40af', night: '#93c5fd', z: 15, tz: 17, txt: true},
+  {k: 'wc', name: 'トイレ', f: SUB('toilets'), ic: '🚻', bg: '#0891b2', day: '#0e7490', night: '#67e8f9', z: 14, tz: 17},
+  {k: 'hosp', name: '病院', f: SUB('hospital', 'clinic', 'doctors'), ic: '🏥', bg: '#be123c', day: '#9f1239', night: '#fda4af', z: 13, tz: 15},
+  {k: 'food', name: '飲食店', f: SUB('restaurant', 'fast_food', 'food_court'), ic: '🍴', bg: '#ea580c', day: '#c2410c', night: '#fdba74', z: 15, tz: 16},
+  {k: 'cafe', name: 'カフェ', f: SUB('cafe'), ic: '☕', bg: '#92400e', day: '#92400e', night: '#fcd34d', z: 15, tz: 16},
+  {k: 'drug', name: 'ドラッグストア', f: SUB('chemist', 'pharmacy'), ic: '💊', bg: '#7c3aed', day: '#6d28d9', night: '#c4b5fd', z: 14, tz: 16},
+  {k: 'super', name: 'スーパー', f: SUB('supermarket'), ic: '🛒', bg: '#16a34a', day: '#15803d', night: '#86efac', z: 14, tz: 15},
+  {k: 'bank', name: '銀行・ATM', f: SUB('bank', 'atm'), ic: '🏧', bg: '#0f766e', day: '#0f766e', night: '#5eead4', z: 15, tz: 16},
+  {k: 'hotel', name: 'ホテル', f: SUB('hotel', 'guest_house', 'motel', 'hostel'), ic: '🏨', bg: '#4338ca', day: '#3730a3', night: '#a5b4fc', z: 13, tz: 15},
+  {k: 'ev', name: 'EV充電', f: SUB('charging_station'), ic: '⚡', bg: '#059669', day: '#047857', night: '#6ee7b7', z: 13, tz: 15},
+  {k: 'spa', name: '温泉・銭湯', f: SUB('public_bath', 'spa', 'sauna'), ic: '♨️', bg: '#e11d48', day: '#be123c', night: '#fda4af', z: 12, tz: 14},
 ];
-let hlOn = Object.assign({cvs: true, fuel: false, michi: false}, store.get('hl', {}));
+let hlOn = Object.assign({cvs: true}, store.get('hl', {}));   // はじめはコンビニだけ ON
+let hlSize = store.get('hlSize', {});   // 種類ごとの大きさ：s 小／m 標準／l 大
+const HL_MUL = {s: .75, m: 1, l: 1.35};
+const hlMul = k => HL_MUL[hlSize[k] || 'm'];
+const hlIconSize = d => { const m = hlMul(d.k); return ['interpolate', ['linear'], ['zoom'], d.z, .5 * m, d.z + 2, .65 * m, 17, .8 * m]; };
+const hlTextSize = d => Math.round(12 * (hlMul(d.k) > 1 ? 1.15 : hlMul(d.k) < 1 ? .92 : 1));
 let POI_ORIG = {};   // 普通の施設マークの、書き換える前の設定（ON/OFF を切り替えたときに作り直すため）
 function hlExcl() { const on = HLDEF.filter(d => hlOn[d.k]); return on.length ? ['any', ...on.map(d => d.f)] : null; }
 // "{class}_11" のような書き方を式に直す（式ならそのまま）
@@ -839,9 +870,9 @@ function tokExpr(v) {
 }
 function hlLayer(d, isDark, font) {
   return {id: 'hl-' + d.k, type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi', minzoom: d.z, filter: d.f,
-    layout: {visibility: hlOn[d.k] ? 'visible' : 'none', 'icon-image': 'hl-ic-' + d.k, 'icon-size': ['interpolate', ['linear'], ['zoom'], d.z, .5, d.z + 2, .65, 17, .8], 'icon-allow-overlap': true, 'icon-ignore-placement': false,
-      'text-field': ['step', ['zoom'], '', d.tz, ['coalesce', ['get', 'name:ja'], ['get', 'name']]], 'text-font': font || ['Noto Sans Bold'], 'text-size': 12,
-      'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8, 'symbol-sort-key': 0},
+    layout: {visibility: hlOn[d.k] ? 'visible' : 'none', 'icon-image': 'hl-ic-' + d.k, 'icon-size': hlIconSize(d), 'icon-allow-overlap': true, 'icon-ignore-placement': false,
+      'text-field': ['step', ['zoom'], '', d.tz, ['coalesce', ['get', 'name:ja'], ['get', 'name']]], 'text-font': font || ['Noto Sans Bold'], 'text-size': hlTextSize(d),
+      'text-offset': [0, 1.3 * Math.max(1, hlMul(d.k))], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8, 'symbol-sort-key': 0},
     paint: {'text-color': isDark ? d.night : d.day, 'text-halo-color': isDark ? '#0f172a' : '#ffffff', 'text-halo-width': 1.8}};
 }
 function hlFont(layers) {
@@ -855,7 +886,7 @@ function hlIcon(d) {   // 色付きの丸＋絵文字（白い縁取り）
   const g = cv.getContext('2d');
   g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 3, 0, Math.PI * 2); g.fillStyle = d.bg; g.fill();
   g.lineWidth = 5; g.strokeStyle = '#ffffff'; g.stroke();
-  g.font = d.txt ? 'bold 36px "Hiragino Sans","Noto Sans JP",sans-serif' : '38px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  g.font = d.txt ? 'bold ' + (d.ic.length === 1 && /[A-Z]/.test(d.ic) ? 42 : 36) + 'px "Hiragino Sans","Noto Sans JP",sans-serif' : '38px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
   g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(d.ic, S / 2, S / 2 + 2);
   hlImg[d.k] = g.getImageData(0, 0, S, S);
@@ -865,9 +896,12 @@ function addHlIcons() { HLDEF.forEach(d => { try { if (!map.hasImage('hl-ic-' + 
 map.on('styleimagemissing', e => { if (e && /^hl-ic-/.test(e.id)) addHlIcons(); });
 // 設定で ON/OFF を変えたとき：目立たせる層の表示と、普通の施設マークから外す条件を作り直す
 function applyHl() {
-  store.set('hl', hlOn);
+  store.set('hl', hlOn); store.set('hlSize', hlSize);
   if (usingBackup) return;
-  HLDEF.forEach(d => { try { if (map.getLayer('hl-' + d.k)) map.setLayoutProperty('hl-' + d.k, 'visibility', hlOn[d.k] ? 'visible' : 'none'); } catch (e) {} });
+  HLDEF.forEach(d => { try { const id = 'hl-' + d.k; if (!map.getLayer(id)) return;
+    map.setLayoutProperty(id, 'visibility', hlOn[d.k] ? 'visible' : 'none');
+    map.setLayoutProperty(id, 'icon-size', hlIconSize(d)); map.setLayoutProperty(id, 'text-size', hlTextSize(d));
+    map.setLayoutProperty(id, 'text-offset', [0, 1.3 * Math.max(1, hlMul(d.k))]); } catch (e) {} });
   const X = hlExcl();
   Object.entries(POI_ORIG).forEach(([id, o]) => {
     try {
@@ -2638,7 +2672,26 @@ setTimeout(() => {
   fetchRegion(false);
 }, 8000);
 $('regBtn').onclick = () => fetchRegion(true);
-HLDEF.forEach(d => { const el = $('hl_' + d.k); if (!el) return; el.checked = !!hlOn[d.k]; el.onchange = () => { hlOn[d.k] = el.checked; applyHl(); }; });
+// 設定：目立たせる施設の一覧（ON/OFF と、ON のときは大きさ「小・標準・大」）
+function renderHlRows() {
+  const icHtml = d => d.txt ? `<i class="hlic" style="background:${d.bg}">${d.ic}</i>` : `<i class="hlic" style="background:${d.bg}">${d.ic}</i>`;
+  $('hlRows').innerHTML = HLDEF.map(d => `<div class="srow"><span>${icHtml(d)}${d.name}</span><label class="tg"><input type="checkbox" data-hl="${d.k}" ${hlOn[d.k] ? 'checked' : ''}><i></i></label></div>`
+    + (hlOn[d.k] ? `<div class="hlsz"><div class="seg" data-hlsz="${d.k}">${['s', 'm', 'l'].map(v => `<button data-v="${v}" class="${(hlSize[d.k] || 'm') === v ? 'on' : ''}">${{s: '小', m: '標準', l: '大'}[v]}</button>`).join('')}</div></div>` : '')).join('');
+}
+$('hlRows').addEventListener('change', e => { const k = e.target.dataset.hl; if (!k) return; hlOn[k] = e.target.checked; applyHl(); renderHlRows(); });
+$('hlRows').addEventListener('click', e => { const b = e.target.closest('[data-hlsz] button'); if (!b) return; hlSize[b.parentNode.dataset.hlsz] = b.dataset.v; applyHl(); renderHlRows(); });
+renderHlRows();
+// 設定のタブ（地図／案内／表示／データ）。最後に開いたタブを覚えておく
+let setTab = store.get('setTab', 'map');
+function showSetTab(t) {
+  setTab = t; store.set('setTab', t);
+  document.querySelectorAll('#setPanel .stab').forEach(el => el.classList.toggle('on', el.dataset.tab === t));
+  $('sTabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  const c = document.querySelector('#setPanel .setc'); c.scrollTop = 0;
+  try { setMoreHint(); } catch (e) {}
+}
+$('sTabs').onclick = e => { const b = e.target.closest('button'); if (b) showSetTab(b.dataset.t); };
+showSetTab(setTab);
 // マスの一覧を Overpass に聞く（25マスずつ、最大3つ同時）。返り値：マス→要素
 async function ovCells(cells, kind) {
   const out = new Map(), need = [];
