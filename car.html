@@ -317,6 +317,9 @@ body.nav #locBtn{bottom:calc(var(--navbar,96px) + 12px)}
 .frow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
 .frow>span{flex:1;min-width:0;font-weight:700;font-size:14px}
 .frow>b{flex:none;font-size:13px;font-weight:700}
+.frow .btn{flex:none;height:30px;padding:0 12px;font-size:13px}
+.hint.lownet{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#38bdf8;font-weight:700}
+.hint.lownet .btn{flex:none;height:34px;padding:0 14px}
 .frow small{display:block;font-size:11px;color:var(--sub);font-weight:500;margin-top:2px;overflow-wrap:anywhere}
 .hlsz{display:flex;justify-content:flex-end;margin:-4px 0 8px}
 .hlic{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;margin-right:8px;font-style:normal;font-size:13px;font-weight:900;color:#fff;vertical-align:middle;border:2px solid #fff}
@@ -613,6 +616,9 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
   <details class="fold" id="odFold"><summary><span>オープンデータ<small class="snote">市や県が公開している施設のデータ</small></span><b id="odTotal">読み込み中…</b></summary>
     <div class="fbody"><small class="snote">公共施設・観光施設・公衆トイレなどを検索に使っています。起動時に新しい版があれば自動で読み込みます</small><div id="odInfo"></div></div>
   </details>
+  <details class="fold" id="learnFold"><summary><span>覚えた検索ワード<small class="snote">打った言葉と、そのとき選んだ場所。次から2文字目で一番上に出します</small></span><b id="learnTotal">0件</b></summary>
+    <div class="fbody"><div id="learnInfo"></div></div>
+  </details>
   <details class="fold" id="apiFold"><summary><span>使用API<small class="snote">このアプリが使っている外部のサービス</small></span><b>13</b></summary>
     <div class="fbody">
       <div class="frow"><span>OpenFreeMap<small>地図の表示（道路・建物・文字）</small></span></div>
@@ -707,8 +713,8 @@ body.nav .maplibregl-ctrl-bottom-right,body.sheeton .maplibregl-ctrl-bottom-righ
 {
 // このスマホで初めて開いたか（何か保存してあれば「使ったことがある」）。ほかの処理が保存する前に調べる
 const HAD_DATA = (() => { try { return Object.keys(localStorage).some(k => k.startsWith('car.')); } catch (e) { return true; } })();
-const APP_VER = 90;
-const APP_NEWS = ['国土地理院の検索で出る、100km以上遠い施設名（例：ENEOS株式会社東北支店）は一覧に出さないように。住所・地名は今まで通り', '「地図を広く見る」で、遠く離れた結果（全国の地名など）まで入れて日本全体にならないように', '「ENEOS」で探したとき、地図に「エネオス」とカタカナで登録されているお店も出るように（ほかの略称・別名も同じ）', '検索の通信が失敗しにくいように（調子の悪いサーバーも最後の予備として使います）', '「このエリアで再検索」で、そのエリアの外の履歴が出ないように'];
+const APP_VER = 91;
+const APP_NEWS = ['検索ワードの自動学習：打った言葉と選んだ場所を覚えて、次から2文字目で一番上（💡）に出します。設定 → データ →「覚えた検索ワード」で確認・削除できます', '電波が弱いとき：通信の失敗が2回続いたら、5分間は手元のデータ（オープンデータ・地図上の施設・履歴）だけですぐ探します。「通信して探す」でいつでも通常の検索に戻せます'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -1396,7 +1402,7 @@ const KIND_NAME = {fuel: 'ガソリンスタンド', convenience: 'コンビニ'
   fire_station: '消防署', public: '公共施設', zoo: '動物園', theatre: 'ホール', electronics: '家電量販店', books: '本屋', clothes: '服の店', hairdresser: '美容院・床屋', laundry: 'コインランドリー', department_store: 'デパート', mall: 'ショッピングモール'};
 function kindIc(k) { if (!k) return null; const h = KIND_IC.find(([re]) => re.test(k)); return h ? [h[2], h[1]] : null; }
 function row(i, x) {
-  const ic = {gsi: ['gsi', '住所'], fav: ['fav', '★'], rec: ['rec', '🕘'], hot: ['fav', '🔥'], ll: ['gsi', '📍']}[x.src] || (x.station ? ['', '🚉'] : kindIc(x.hwy ? 'hwy' : x.kind) || ['', '施設']);
+  const ic = {gsi: ['gsi', '住所'], fav: ['fav', '★'], rec: ['rec', '🕘'], hot: ['fav', '🔥'], ll: ['gsi', '📍'], learn: ['fav', '💡']}[x.src] || (x.station ? ['', '🚉'] : kindIc(x.hwy ? 'hwy' : x.kind) || ['', '施設']);
   return `<button class="res" data-i="${i}"><span class="ic ${ic[0]}">${ic[1]}</span>
     <div><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div><span class="km">${me ? esc(fmtDist(hav(me, x.p))) : ''}</span></button>`;
 }
@@ -1414,7 +1420,7 @@ function setResPins(list, final) {
   const pts = list.filter(x => x && x.p && x.src !== 'll');
   resPts = pts.map(x => x.p);
   pts.forEach(x => {
-    const ic = {gsi: ['gsi', '住所'], fav: ['fav', '★'], rec: ['', '🕘'], hot: ['fav', '🔥']}[x.src] || (x.station ? ['', '🚉'] : kindIc(x.hwy ? 'hwy' : x.kind) || ['', '📍']);
+    const ic = {gsi: ['gsi', '住所'], fav: ['fav', '★'], rec: ['', '🕘'], hot: ['fav', '🔥'], learn: ['fav', '💡']}[x.src] || (x.station ? ['', '🚉'] : kindIc(x.hwy ? 'hwy' : x.kind) || ['', '📍']);
     const el = document.createElement('div'); el.className = 'rpin ' + ic[0];
     el.innerHTML = `<i>${esc(ic[1])}</i><span>${esc(String(x.name).slice(0, 16))}</span>`;
     el.addEventListener('click', e => { e.stopPropagation(); document.querySelectorAll('.rpin.sel').forEach(p => p.classList.remove('sel')); el.classList.add('sel'); pickResult(x, true); });
@@ -1550,12 +1556,46 @@ function qVariants(q) {
   return v.slice(0, 3);
 }
 // 履歴・お気に入り・自宅などから、打った文字に合うものを上に
+// ===== 検索ワードの自動学習（自分専用の辞書）=====
+//   打った言葉（qd）と、そのとき選んだ場所を覚える。次から、打ち始めの2文字以上が覚えた言葉の頭と合えば、通信なしで一番上に出す
+//   n：選んだ回数　t：最後に選んだ日時。最大200件（古く・回数の少ないものから消す）
+let learn = store.get('learn', []);
+function learnAdd(typed, x) {
+  const f = foldQ(typed);
+  if (!x || !x.p || f.length < 2 || x.src === 'll') return;
+  const old = learn.find(l => l.q === f && hav(l.p, x.p) < 60);
+  const v = {q: f, qd: normQ(typed), name: x.name || (old && old.name) || '地点', sub: x.src === 'learn' ? (old && old.sub) || '' : x.sub || '', kind: x.kind || (old && old.kind) || '', p: x.p,
+    n: ((old && old.n) || 0) + 1, t: Date.now()};
+  learn = [v, ...learn.filter(l => l !== old)];
+  if (learn.length > 200) learn = learn.sort((a, b) => (b.n - a.n) || (b.t - a.t)).slice(0, 200);
+  store.set('learn', learn); learnInfo();
+}
+function learnMatch(q) {
+  const f = foldQ(q); if (f.length < 2) return [];
+  return learn.filter(l => l.q.startsWith(f)).sort((a, b) => (b.n - a.n) || (b.t - a.t))
+    .filter((l, i, a) => a.findIndex(o => hav(o.p, l.p) < 60) === i).slice(0, 3)
+    .map(l => ({name: l.name, p: l.p, kind: l.kind, src: 'learn', lsub: l.sub, sub: `「${l.qd}」で${l.n}回選んだ場所` + (l.sub ? '・' + l.sub : '')}));
+}
+function learnInfo() {
+  const el = $('learnInfo'), tot = $('learnTotal'); if (!el) return;
+  if (tot) tot.textContent = learn.length + '件';
+  if (!learn.length) { el.innerHTML = '<small class="snote">まだありません。検索して場所を選ぶと、ここに増えます</small>'; return; }
+  el.innerHTML = learn.slice().sort((a, b) => (b.t - a.t)).map(l => `<div class="frow"><span>「${esc(l.qd)}」→ ${esc(l.name)}<small>${l.n}回・${esc(agoText(l.t))}</small></span><button class="btn sec" data-ldel="${esc(l.q)}|${l.p[0]},${l.p[1]}">消す</button></div>`).join('')
+    + '<div class="frow"><span></span><button class="btn sec" id="learnClr">全部消す</button></div>';
+}
+learnInfo();
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-ldel]');
+  if (b) { const [q, ll] = b.dataset.ldel.split('|'), p = ll.split(',').map(Number); learn = learn.filter(l => !(l.q === q && hav(l.p, p) < 1)); store.set('learn', learn); learnInfo(); return; }
+  if (e.target.closest('#learnClr')) { if (confirm('覚えた検索ワードを全部消しますか？')) { learn = []; store.set('learn', learn); learnInfo(); } }
+});
 function localMatch(q) {
   const f = foldQ(q); if (!f) return [];
   const out = [], add = (x, src) => { if (x && x.p && foldQ(x.name + (x.sub || '')).includes(f) && !out.some(o => samePl(o, x))) out.push({...x, src}); };
+  learnMatch(q).forEach(x => { if (!out.some(o => samePl(o, x))) out.push(x); });   // 覚えた呼び方を一番上に
   hotRecent().hot.forEach(r => add(r, 'hot')); favs.forEach(x => add(x, 'fav')); recent.forEach(r => add(r, 'rec'));
   if (homes.home) add({...homes.home, name: '自宅：' + homes.home.name}, 'fav'); if (homes.work) add({...homes.work, name: '職場：' + homes.work.name}, 'fav');
-  return out.slice(0, 4);
+  return out.slice(0, 5);
 }
 function localRows(q) { items = localMatch(q); return items.map((x, i) => row(i, x)).join(''); }
 
@@ -1922,6 +1962,14 @@ function regSearch(q, c) {
   } catch (e) { return []; }
 }
 let sugOpt = {};
+// ===== 電波が弱いときは、手元のデータだけで探す =====
+//   近くのお店検索（Overpass）が2回続けて全部のサーバーで失敗したら、5分間は通信する検索をやめて、すぐ結果を出す
+//   電波が戻った（online）・5分たった・「通信して探す」を押した、のどれかで元に戻る
+let netFails = 0, netFailT = 0;
+const lowNet = () => navigator.onLine === false || (netFails >= 2 && Date.now() - netFailT < 300000);
+function netFail() { netFails++; netFailT = Date.now(); if (netFails === 2) logLine('検索：通信の失敗が続いたため、しばらく手元のデータだけで探します'); }
+function netOk() { if (netFails) netFails = 0; }
+window.addEventListener('online', () => { netFails = 0; });
 async function suggest(q0, opt = {}) {
   sugOpt = opt;   // 「もう一度」で同じ条件（このエリアで再検索なら同じ場所）で探すため
   const q = expand(normQ(q0));
@@ -1940,6 +1988,7 @@ async function suggest(q0, opt = {}) {
   let gsi = [], poi = [], near = [], areaNear = [], pending = 0, areaName = '';
   const tiles = tileSearch(fqs, cat, c), hwy = regSearch(normQ(q0), c), odr = odSearch(fqs, cat, c);   // 通信なしで、すぐ出せるもの（オープンデータを含む）
   // ① 近くのお店（名前・ブランド・ジャンル）を OpenStreetMap から直接探す：Photon は有名な所が優先されて、近くのチェーン店が出にくいため
+  const low = !opt.force && lowNet();   // 電波が弱いモード：通信する検索はしない
   const nearOn = (q.length >= 2 && q.length <= 20 && !/丁目|番地|[都道府県]$|^\d|[市区町村]$/.test(q) && !/[0-9]{3,}/.test(q)) || !!cat;
   const render = () => {
     if (seq !== sugSeq) return;
@@ -1991,13 +2040,15 @@ async function suggest(q0, opt = {}) {
     });
     // 近くのお店検索が通信で失敗したとき：「無い」のではなく「調べられなかった」と分かるように。もう一度ボタン付き
     const errBox = pending === 0 && netErr ? `<div class="hint neterr"><span>⚠️ 近くのお店を検索できませんでした（通信）${ovErr ? `<br><small style="font-weight:500;opacity:.8">${esc(ovErr.slice(0, 160))}</small>` : ''}</span><button class="btn sec" id="sugRetry">もう一度</button></div>` : '';
-    showList(resBar() + html + (netErr && pending === 0 && !items.length ? '' : tail) + errBox, true);
+    const lowBox = low ? `<div class="hint lownet"><span>📴 ${navigator.onLine === false ? '電波がありません' : '通信の失敗が続いています'}。手元のデータ（オープンデータ・地図上の施設・履歴）だけで探しました</span><button class="btn sec" id="sugForce">通信して探す</button></div>` : '';
+    showList(resBar() + (low ? lowBox + html + (items.length ? '' : '<div class="hint">手元のデータには見つかりませんでした</div>') : html + (netErr && pending === 0 && !items.length ? '' : tail) + errBox), true);
     setResPins(items, pending === 0);
   };
   const job = pr => { pending++; pr.catch(() => {}).finally(() => { pending--; render(); }); };
   let along = [], atDest = [], netErr = false;
-  const ovJob = pr => job(pr.catch(e => { netErr = true; throw e; }));   // Overpass を使う検索：失敗したら「通信できませんでした」を出す
+  const ovJob = pr => job(pr.then(v => { netOk(); return v; }, e => { netErr = true; if (!ac.signal.aborted) netFail(); throw e; }));   // Overpass を使う検索：失敗したら「通信できませんでした」を出す
   render();   // 履歴・地図上の施設・IC などは、すぐ出す
+  if (low) { logLine(`検索「${q}」：電波が弱いモード（手元のデータだけ）`); return; }
   if (split) {
     // 場所（地名・駅など）を国土地理院で探して、いちばん近いものの周り 3km で名前を探す
     ovJob((async () => {
@@ -2147,6 +2198,7 @@ $('results').onclick = e => {
     showPlace(x); return;
   }
   if (e.target.closest('#resMini')) { const on = !$('results').classList.contains('mini'); miniList(on); if (on) { $('q').blur(); setTimeout(fitRes, 50); } return; }
+  if (e.target.closest('#sugForce')) { const q = normQ($('q').value); if (q) { netFails = 0; logLine('検索：通信して探す'); suggest(q, {...sugOpt, force: true}); } return; }
   if (e.target.closest('#sugRetry')) { const q = normQ($('q').value); if (q) { logLine('近くのお店検索：もう一度'); suggest(q, sugOpt); } return; }
   const b = e.target.closest('[data-i]'); if (!b) return;
   const x0 = items[+b.dataset.i];
@@ -2156,6 +2208,8 @@ $('results').onclick = e => {
 // 一覧またはピンで選んだ：ピンは残したまま（ほかのピンも押せる）、一覧はたたむ
 function pickResult(x0, fromPin) {
   const x = {...x0}; if (x.src === 'hot' || x.src === 'rec') { const r = recent.find(r => samePl(r, x)); if (r) x.sub = r.sub; }
+  if (x.src === 'learn') x.sub = x.lsub || '';
+  if (!pickFrom) learnAdd($('q').value, x0);   // 打った言葉と選んだ場所を覚える
   if (resPts.length) hideList(); else showList('');
   $('q').blur(); sugSeq++;
   if (pickFrom) { showList(''); pickMode(false); setOrigin(x); planRoute(dest); return; }   // 出発地を選んでいるとき
